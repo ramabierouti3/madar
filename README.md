@@ -19,7 +19,7 @@ in a browser (needs internet for the map).
 | `export3dm.js` | Rhino 3dm export (rhino3dm.js from a CDN) |
 | `data/abudhabi.js` | Bundled data for Abu Dhabi Island |
 | `tools/` | Scripts that rebuild the data |
-| `tests/madar.test.js` | Automated tests: `node --test tests/` |
+| `tests/madar.test.js` | Automated tests: `node --test tests/*.test.js` |
 
 ## Data
 
