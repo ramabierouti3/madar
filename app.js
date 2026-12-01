@@ -190,6 +190,7 @@
     attributionControl: false,
     preserveDrawingBuffer: true, // lets "Diagram" save the map as an image
     maxPitch: 70,
+    clickTolerance: 6, // a click with a tiny hand movement still counts as a click (moves the circle), not a pan
   });
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Data: Overture Maps Foundation · © OpenStreetMap contributors · WorldPop 2025 · Basemap: OpenFreeMap" }), "bottom-right");
 
@@ -308,6 +309,7 @@
   function addCentreMarker() {
     const dot = el("div", { class: "centre", title: "Drag to move the walking circle" });
     centreMarker = new maplibregl.Marker({ element: dot, draggable: true }).setLngLat(state.ll).addTo(map);
+    centreMarker.on("dragstart", () => cancelAnimationFrame(moveAnim));
     centreMarker.on("drag", () => { const p = centreMarker.getLngLat(); state.ll = [p.lng, p.lat]; schedule(false); });
     centreMarker.on("dragend", () => { schedule(true); save(); });
     ringLabel = new maplibregl.Marker({ element: el("div", { class: "ring-label" }), anchor: "center" }).setLngLat(state.ll).addTo(map);
@@ -322,38 +324,50 @@
   }
 
   let pending = null;
-  /** Recalculate on the next frame (dragging stays smooth). `full` also counts green space. */
+  /** Recalculate on the next frame (dragging stays smooth). `full` also counts green space and redraws the panels. */
   function schedule(full) {
     if (pending) { pending.full = pending.full || full; return; }
     pending = { full };
-    requestAnimationFrame(() => { const f = pending.full; pending = null; refresh(f); });
+    requestAnimationFrame(() => { const f = pending.full; pending = null; refresh(f, !f); });
   }
-  function refresh(full) {
+  let lastPanels = 0;
+  /**
+   * Updates the circle and everything that depends on it.
+   * `light` (while the circle is moving): the circle, marker and building colours update every frame;
+   * the panels at most every 120 ms, and once more, completely, when the movement ends.
+   */
+  function refresh(full, light = false) {
     const c = D.toM(state.ll);
-    area = Madar.catchment(D, c, radius, { green: full });
     if (map.getSource("circle")) map.getSource("circle").setData(circleData());
     if (centreMarker) centreMarker.setLngLat(state.ll);
     if (ringLabel) {
       ringLabel.getElement().textContent = `${fmt(radius)} m · ${state.minutes} min`;
       ringLabel.setLngLat(D.toLL([c[0], c[1] - radius]));
     }
+    area = Madar.catchment(D, c, radius, { green: full && !light });
     if (map.getLayer("bld")) paintInside(area);
-    renderPanels(area);
+    const now = performance.now();
+    if (!light || now - lastPanels > 120) { lastPanels = now; renderPanels(area); }
   }
 
-  /** Move the circle smoothly to a new place. */
+  /**
+   * Move the circle to a new place: a quick glide (220 ms). A new click always wins:
+   * the previous glide is cancelled, so the circle never drifts back to an older spot.
+   */
+  let moveAnim = null;
   function moveTo(ll, fly) {
+    cancelAnimationFrame(moveAnim);
     const from = state.ll.slice();
     if (fly) map.easeTo({ center: ll, duration: reduce ? 0 : 900 });
     if (reduce) { state.ll = ll; refresh(true); save(); return; }
-    const t0 = performance.now(), dur = 450;
+    const t0 = performance.now(), dur = 220;
     const step = (t) => {
       const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
       state.ll = [from[0] + (ll[0] - from[0]) * e, from[1] + (ll[1] - from[1]) * e];
-      refresh(k === 1);
-      if (k < 1) requestAnimationFrame(step); else save();
+      if (k < 1) { refresh(false, true); moveAnim = requestAnimationFrame(step); }
+      else { moveAnim = null; refresh(true); save(); }
     };
-    requestAnimationFrame(step);
+    moveAnim = requestAnimationFrame(step);
   }
 
   // Slider: the circle grows or shrinks as you drag.
@@ -375,7 +389,7 @@
     const step = (t) => {
       const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
       radius = from + (to - from) * e;
-      refresh(k === 1);
+      if (k < 1) refresh(false, true); else refresh(true);
       if (k < 1) radiusAnim = requestAnimationFrame(step); else save();
     };
     radiusAnim = requestAnimationFrame(step);
