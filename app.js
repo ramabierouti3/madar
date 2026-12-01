@@ -250,9 +250,24 @@
     } });
 
     map.addSource("measure", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    // A white rounded "pill" behind measurement labels (a stretchable image, drawn once at 2× for sharpness).
+    const pill = document.createElement("canvas");
+    pill.width = 48; pill.height = 40;
+    const pg = pill.getContext("2d");
+    pg.fillStyle = "rgba(0,0,0,0.10)"; pg.beginPath(); pg.roundRect(2, 4, 44, 34, 17); pg.fill();
+    pg.fillStyle = "#ffffff"; pg.beginPath(); pg.roundRect(2, 2, 44, 34, 17); pg.fill();
+    map.addImage("pill", pg.getImageData(0, 0, 48, 40), { pixelRatio: 2, stretchX: [[20, 28]], stretchY: [[18, 20]], content: [16, 8, 32, 30] });
+
     map.addLayer({ id: "measure-fill", type: "fill", source: "measure", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#F2C94C", "fill-opacity": 0.22 } });
-    map.addLayer({ id: "measure-line", type: "line", source: "measure", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#16181B", "line-width": 2.2, "line-dasharray": [2, 1.4] } });
-    map.addLayer({ id: "measure-pts", type: "circle", source: "measure", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#fff", "circle-radius": 5, "circle-stroke-color": "#16181B", "circle-stroke-width": 2 } });
+    map.addLayer({ id: "measure-line", type: "line", source: "measure", filter: ["all", ["==", ["geometry-type"], "LineString"], ["!", ["has", "live"]]], layout: { "line-cap": "round" }, paint: { "line-color": "#16181B", "line-width": 2.4 } });
+    map.addLayer({ id: "measure-live", type: "line", source: "measure", filter: ["all", ["==", ["geometry-type"], "LineString"], ["has", "live"]], paint: { "line-color": "#16181B", "line-width": 2, "line-dasharray": [1.5, 1.5], "line-opacity": 0.7 } });
+    map.addLayer({ id: "measure-pts", type: "circle", source: "measure", filter: ["all", ["==", ["geometry-type"], "Point"], ["has", "first"]], paint: { "circle-color": ["case", ["==", ["get", "first"], 1], "#16181B", "#ffffff"], "circle-radius": 5, "circle-stroke-color": "#16181B", "circle-stroke-width": 2 } });
+    map.addLayer({ id: "measure-snap", type: "circle", source: "measure", filter: ["has", "snap"], paint: { "circle-color": "#F2C94C", "circle-radius": 7, "circle-stroke-color": "#16181B", "circle-stroke-width": 2 } });
+    map.addLayer({ id: "measure-labels", type: "symbol", source: "measure", filter: ["has", "label"], layout: {
+      "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12.5,
+      "icon-image": "pill", "icon-text-fit": "both", "icon-text-fit-padding": [3, 8, 3, 8],
+      "text-allow-overlap": true, "icon-allow-overlap": true, "text-ignore-placement": true, "icon-ignore-placement": true,
+    }, paint: { "text-color": "#16181B" } });
 
     addCentreMarker();
     applyLayers();
@@ -369,7 +384,7 @@
 
   // --- Map clicks: move the circle, or measure -----------------------------------------------------------------------
   map.on("click", (e) => {
-    if (tool === "measure") return addMeasurePoint([e.lngLat.lng, e.lngLat.lat]);
+    if (tool === "measure") return addMeasurePoint(snapPoint(e));
     moveTo([e.lngLat.lng, e.lngLat.lat], false);
   });
 
@@ -377,7 +392,7 @@
   const tip = $("tip");
   map.on("mousemove", "bld", (e) => {
     const f = e.features && e.features[0];
-    if (!f) return;
+    if (!f || tool === "measure") { tip.hidden = true; return; }
     const b = D.buildings[f.id];
     tip.replaceChildren(
       el("b", {}, b.name || Madar.USE[b.use].label),
@@ -393,45 +408,88 @@
   map.on("mouseleave", "bld", () => { tip.hidden = true; map.getCanvas().style.cursor = tool === "measure" ? "crosshair" : ""; });
 
   // --- Measure ---------------------------------------------------------------------------------------------------
-  let mPts = [], mClosed = false, mLabels = [];
-  function addMeasurePoint(ll) {
-    if (mClosed) clearMeasure();
-    if (mPts.length >= 3) {
-      const first = map.project(mPts[0]), here = map.project(ll);
-      if (Math.hypot(first.x - here.x, first.y - here.y) < 12) { mClosed = true; drawMeasure(); return; }
+  // Drawn by the map itself (lines, points and text), so the labels stay sharp and move exactly with the map.
+  // While measuring, a live segment follows the mouse; it snaps to building corners (hold Shift to switch off)
+  // and to the first point, which closes the shape into an area.
+  const MEASURE_HINT = "Click points to measure · snaps to building corners (Shift = free) · click the first point to close an area";
+  let mPts = [], mClosed = false, mHover = null, mSnap = null, mFrame = null;
+  const lenText = (m) => (m < 100 ? `${fmt(m, 1)} m` : m < 10000 ? `${fmt(m)} m` : `${fmt(m / 1000, 2)} km`);
+  const metres = (a, b) => { const p = D.toM(a), q = D.toM(b); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
+
+  /** The point under the mouse, snapped to the first point or a nearby building corner (within 10 px). */
+  function snapPoint(e) {
+    const ll = [e.lngLat.lng, e.lngLat.lat];
+    if (e.originalEvent && e.originalEvent.shiftKey) return { ll, kind: null };
+    const px = e.point, limit = 10;
+    if (mPts.length >= 3 && !mClosed) {
+      const f = map.project(mPts[0]);
+      if (Math.hypot(f.x - px.x, f.y - px.y) < 12) return { ll: mPts[0], kind: "close" };
     }
-    mPts.push(ll);
+    let best = null;
+    const reach = Math.max(15, (limit * 2 * 40075016 * Math.cos((ll[1] * Math.PI) / 180)) / (512 * 2 ** map.getZoom()));
+    for (const b of Madar.near(D.grid.b, (x) => x.c, D.toM(ll), reach + 80)) {
+      for (const v of b.ll) {
+        const q = map.project(v), d = Math.hypot(q.x - px.x, q.y - px.y);
+        if (d < limit && (!best || d < best.d)) best = { d, ll: v };
+      }
+    }
+    return best ? { ll: best.ll, kind: "corner" } : { ll, kind: null };
+  }
+
+  function addMeasurePoint(hit) {
+    if (mClosed) clearMeasure();
+    if (hit.kind === "close") { mClosed = true; mHover = null; drawMeasure(); return; }
+    mPts.push(hit.ll);
     drawMeasure();
   }
+
   function drawMeasure() {
     const ring = mClosed ? [...mPts, mPts[0]] : mPts;
-    const features = mPts.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }));
-    if (ring.length >= 2) features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: ring } });
-    if (mClosed) features.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } });
-    map.getSource("measure").setData({ type: "FeatureCollection", features });
-    mLabels.forEach((m) => m.remove());
-    mLabels = [];
+    const F = (geometry, properties = {}) => ({ type: "Feature", properties, geometry });
+    const features = mPts.map((p, i) => F({ type: "Point", coordinates: p }, { first: i === 0 ? 1 : 0 }));
+    if (ring.length >= 2) features.push(F({ type: "LineString", coordinates: ring }));
+    if (mClosed) features.push(F({ type: "Polygon", coordinates: [ring] }));
     let total = 0;
     for (let i = 1; i < ring.length; i++) {
-      const a = D.toM(ring[i - 1]), b = D.toM(ring[i]);
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const len = metres(ring[i - 1], ring[i]);
       total += len;
-      const mid = [(ring[i - 1][0] + ring[i][0]) / 2, (ring[i - 1][1] + ring[i][1]) / 2];
-      mLabels.push(new maplibregl.Marker({ element: el("div", { class: "m-label" }, `${fmt(len, len < 100 ? 1 : 0)} m`) }).setLngLat(mid).addTo(map));
+      features.push(F({ type: "Point", coordinates: [(ring[i - 1][0] + ring[i][0]) / 2, (ring[i - 1][1] + ring[i][1]) / 2] }, { label: lenText(len) }));
     }
-    const text = mPts.length < 2 ? "Click points to measure · click the first point to close an area"
-      : mClosed ? `Perimeter ${fmt(total)} m · area ${fmt(Madar.polygonArea(mPts.map(D.toM)))} m²`
-      : `Length ${fmt(total, 1)} m · ${fmt(total / Madar.WALK, 1)} min walk`;
+    // Live segment from the last point to the mouse.
+    let live = 0;
+    if (mHover && mPts.length && !mClosed) {
+      const last = mPts[mPts.length - 1];
+      live = metres(last, mHover);
+      features.push(F({ type: "LineString", coordinates: [last, mHover] }, { live: 1 }));
+      if (live > 0.05) features.push(F({ type: "Point", coordinates: [(last[0] + mHover[0]) / 2, (last[1] + mHover[1]) / 2] }, { label: lenText(live), live: 1 }));
+    }
+    if (mSnap && tool === "measure") features.push(F({ type: "Point", coordinates: mSnap.ll }, { snap: mSnap.kind }));
+    map.getSource("measure").setData({ type: "FeatureCollection", features });
+
+    let text = MEASURE_HINT;
+    if (mClosed) text = `Area ${fmt(Madar.polygonArea(mPts.map(D.toM)))} m² · perimeter ${lenText(total)}`;
+    else if (mPts.length >= 1 && (mPts.length >= 2 || live > 0)) {
+      const sum = total + live;
+      text = `Length ${lenText(sum)} · ${fmt(sum / Madar.WALK, 1)} min walk`;
+    }
     $("measure-text").textContent = text;
   }
+
   function clearMeasure() {
-    mPts = []; mClosed = false;
-    mLabels.forEach((m) => m.remove());
-    mLabels = [];
+    mPts = []; mClosed = false; mHover = null; mSnap = null;
     if (map.getSource("measure")) map.getSource("measure").setData({ type: "FeatureCollection", features: [] });
-    $("measure-text").textContent = "Click points to measure · click the first point to close an area";
+    $("measure-text").textContent = MEASURE_HINT;
   }
   $("measure-clear").addEventListener("click", clearMeasure);
+
+  map.on("mousemove", (e) => {
+    if (tool !== "measure") return;
+    const hit = snapPoint(e);
+    mSnap = hit.kind ? hit : null;
+    mHover = hit.ll;
+    if (!mFrame) mFrame = requestAnimationFrame(() => { mFrame = null; drawMeasure(); });
+  });
+  map.on("mouseout", () => { if (tool === "measure") { mHover = null; mSnap = null; drawMeasure(); } });
 
   function setTool(t) {
     tool = t;
