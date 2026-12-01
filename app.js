@@ -732,6 +732,12 @@
 
   $("diagram").addEventListener("click", () => { setTool("walk"); Diagram.show(); });
 
+  // Phone layout: keep the circle visible above the bottom sheet (mobile.js sends its height).
+  window.addEventListener("madar:sheet", (e) => {
+    if (!e.detail.final) return;
+    map.easeTo({ padding: { top: e.detail.height ? 60 : 0, bottom: e.detail.height, left: 0, right: 0 }, duration: reduce ? 0 : 400 });
+  });
+
   // --- Start ----------------------------------------------------------------------------------------------------------
   setSlider();
   setRight();

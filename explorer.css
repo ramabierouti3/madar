@@ -217,7 +217,7 @@ body.right-hidden .ctrl { right: 20px; }
   .right { width: 260px; }
   .ctrl { right: 300px; }
 }
-@media (max-width: 860px) {
+@media (min-width: 701px) and (max-width: 860px) {
   .top { flex-wrap: wrap; }
   .search { flex: 1 1 100%; order: 5; }
   .left { top: auto; bottom: 96px; width: calc(100vw - 40px); max-height: 38vh; }
@@ -276,3 +276,54 @@ body.diagram .left, body.diagram .right, body.diagram .ask, body.diagram .ctrl, 
 .dbtn:active { transform: scale(0.95); }
 .dbtn.dark { background: var(--ink); color: #fff; }
 .dbtn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+/* --- Phone layout (mobile.js adds body.mobile at ≤ 700 px) ------------------------------------------------- */
+.sheet { display: none; }
+body.mobile .sheet {
+  display: flex; flex-direction: column; position: fixed; z-index: 8; left: 0; right: 0; bottom: 0;
+  height: var(--sheet-h, 42vh); background: #fff; border-radius: 24px 24px 0 0;
+  box-shadow: 0 -14px 40px -22px rgba(20, 24, 30, 0.45); padding-bottom: env(safe-area-inset-bottom);
+  transition: height 0.38s var(--ease); animation: arrive 0.6s var(--ease) 1.6s both;
+}
+body.mobile .sheet.dragging { transition: none; }
+.sheet-head { padding: 6px 16px 10px; touch-action: none; flex: none; }
+.grab { display: block; width: 100%; border: 0; background: none; padding: 6px 0 10px; }
+.grab span { display: block; width: 40px; height: 5px; border-radius: 3px; background: #d6d7da; margin: 0 auto; }
+.stabs { display: flex; background: var(--soft); border-radius: 14px; padding: 3px; }
+.stabs button { flex: 1; border: 0; background: none; border-radius: 11px; padding: 9px 0; font-weight: 500; font-size: 14px; color: var(--muted); transition: background 0.2s var(--ease), color 0.2s var(--ease); }
+.stabs button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.spane { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 4px 16px 18px; overscroll-behavior: contain; }
+
+/* Top bar: logo, search, 2D/3D only. */
+body.mobile .top { left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 10px); flex-wrap: nowrap; gap: 8px; }
+body.mobile .top > .seg:has([data-tool]), body.mobile .top > .seg:has(#diagram), body.mobile #toggle-right, body.mobile .spacer { display: none; }
+body.mobile .brand { font-size: 0; gap: 0; padding: 8px; }
+body.mobile .search { flex: 1 1 0; min-width: 0; order: 0; height: 44px; padding: 0 12px; }
+body.mobile .search input { width: 100%; min-width: 0; }
+body.mobile .top > * { flex-shrink: 1; min-width: 0; }
+body.mobile .top > .brand, body.mobile .top > .seg { flex-shrink: 0; }
+body.mobile .search input { font-size: 16px; } /* 16 px stops iPhone zooming in on focus */
+body.mobile .seg button { padding: 7px 11px; }
+body.mobile .ctrl, body.mobile .measure-pill, body.mobile .tip, body.mobile #diagram-ui { display: none !important; }
+body.mobile .toast { top: calc(env(safe-area-inset-top) + 64px); }
+body.mobile .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 42vh); }
+/* Credits collapsed to the small (i) button on phones; tap it to read them. */
+body.mobile .maplibregl-ctrl-attrib:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-inner { display: none; }
+
+/* The panels inside the sheet: no floating cards. */
+body.mobile .spane .left, body.mobile .spane .right, body.mobile .spane .ask {
+  position: static; width: auto; max-height: none; overflow: visible; transform: none !important; opacity: 1 !important;
+  pointer-events: auto !important; box-shadow: none; padding: 0; animation: none; background: none; min-width: 0; left: auto; right: auto; bottom: auto;
+}
+body.mobile .spane .right { display: flex; flex-direction: column; gap: 4px; }
+body.mobile .spane .right .card { box-shadow: none; padding: 10px 0; border-radius: 0; border-bottom: 1px solid var(--hair); }
+body.mobile .spane .layer { padding: 11px 6px; }
+body.mobile .big span { font-size: 56px; }
+body.mobile .big small { font-size: 17px; }
+body.mobile .slider { margin-top: 14px; }
+body.mobile .spane .chips { display: flex; justify-content: flex-start; }
+body.mobile .spane .chips button { background: var(--soft); box-shadow: none; }
+body.mobile .spane .answer { box-shadow: none; background: #f7f7f8; max-height: none; }
+body.mobile .spane .askbar { box-shadow: none; border: 1.5px solid var(--ink); }
+body.mobile .spane .askbar input { font-size: 16px; }
+body.mobile .ring-label { font-size: 11px; padding: 4px 10px; }

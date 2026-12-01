@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#E7E8EA" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Madar · Abu Dhabi</title>
   <meta name="description" content="Explore Abu Dhabi block by block: walk catchments, land use, heights, green space and amenities. Ask questions, export DXF and 3dm." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -112,6 +114,21 @@
   <div class="tip panel" id="tip" hidden></div>
   <div class="toast" id="toast" role="status" hidden></div>
 
+  <!-- Phone layout: a sheet at the bottom; mobile.js moves the panels into it on narrow screens -->
+  <section class="sheet" id="sheet" hidden aria-label="Area, layers and questions">
+    <div class="sheet-head" id="sheet-head">
+      <button type="button" class="grab" id="sheet-grab" aria-label="Raise or lower the panel"><span></span></button>
+      <div class="stabs" role="tablist">
+        <button type="button" role="tab" data-pane="area" class="on" aria-selected="true">Area</button>
+        <button type="button" role="tab" data-pane="layers" aria-selected="false">Layers</button>
+        <button type="button" role="tab" data-pane="ask" aria-selected="false">Ask</button>
+      </div>
+    </div>
+    <div class="spane" data-pane="area"></div>
+    <div class="spane" data-pane="layers" hidden></div>
+    <div class="spane" data-pane="ask" hidden></div>
+  </section>
+
   <!-- Diagram mode: a page frame on the map + its controls (diagram.js) -->
   <div id="diagram-ui" hidden>
     <div class="d-frame" id="d-frame">
@@ -148,6 +165,7 @@
   <script src="geo.js"></script>
   <script src="export3dm.js"></script>
   <script src="diagram.js"></script>
+  <script src="mobile.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
