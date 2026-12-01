@@ -72,7 +72,10 @@ const Diagram = (() => {
   // --- Frame on screen -----------------------------------------------------------------------------------
   function frameRect() {
     const page = PAGES[st.page];
-    const left = 396, top = 92, right = 24, bottom = 84;
+    // Desktop: right of the settings panel. Phone: above the settings sheet at the bottom.
+    const phone = document.body.classList.contains("mobile");
+    const sheetH = phone ? (document.querySelector(".d-panel")?.getBoundingClientRect().height || window.innerHeight * 0.5) : 0;
+    const left = phone ? 12 : 396, top = phone ? 70 : 92, right = phone ? 12 : 24, bottom = phone ? sheetH + 14 : 84;
     const aw = Math.max(200, window.innerWidth - left - right), ah = Math.max(200, window.innerHeight - top - bottom);
     const k = Math.min(aw / page.w, ah / page.h);
     const w = page.w * k, h = page.h * k;
@@ -475,7 +478,7 @@ const Diagram = (() => {
   function drawFrame() {
     const f = frameRect(), { W, H } = pageSize(), frame = $("d-frame");
     Object.assign(frame.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.w}px`, height: `${f.h}px` });
-    $("d-tag").innerHTML = `<b>${PAGES[st.page].name}</b> · drag inside to move the camera, scroll to zoom`;
+    $("d-tag").innerHTML = `<b>${PAGES[st.page].name}</b><span> · drag inside to move the camera, scroll to zoom</span>`;
     const mPerPx = (40075016.686 * Math.cos((ctx.map.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** ctx.map.getZoom());
     const svg = $("d-overlay");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);

@@ -304,7 +304,7 @@ body.mobile .top > * { flex-shrink: 1; min-width: 0; }
 body.mobile .top > .brand, body.mobile .top > .seg { flex-shrink: 0; }
 body.mobile .search input { font-size: 16px; } /* 16 px stops iPhone zooming in on focus */
 body.mobile .seg button { padding: 7px 11px; }
-body.mobile .ctrl, body.mobile .measure-pill, body.mobile .tip, body.mobile #diagram-ui { display: none !important; }
+body.mobile .ctrl, body.mobile .measure-pill, body.mobile .tip { display: none !important; }
 body.mobile .toast { top: calc(env(safe-area-inset-top) + 64px); }
 body.mobile .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 42vh); }
 /* Credits collapsed to the small (i) button on phones; tap it to read them. */
@@ -328,3 +328,29 @@ body.mobile .spane .answer { box-shadow: none; background: #f7f7f8; max-height: 
 body.mobile .spane .askbar { box-shadow: none; border: 1.5px solid var(--ink); }
 body.mobile .spane .askbar input { font-size: 16px; }
 body.mobile .ring-label { font-size: 11px; padding: 4px 10px; }
+
+/* --- Diagram mode on a phone: frame on top, settings in a sheet at the bottom --------------------------- */
+.m-only { display: none; }
+body.mobile .m-only { display: grid; width: 44px; height: 44px; }
+body.mobile.diagram .sheet { display: none; }
+body.mobile.diagram .top { top: calc(env(safe-area-inset-top) + 12px); }
+body.mobile.diagram .d-panel {
+  left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 50vh; max-height: none;
+  border-radius: 24px 24px 0 0; padding: 16px 16px calc(84px + env(safe-area-inset-bottom));
+  box-shadow: 0 -14px 40px -22px rgba(20, 24, 30, 0.45);
+}
+body.mobile.diagram .d-panel h2, body.mobile.diagram .d-sub { display: none; }
+body.mobile.diagram .d-lab:first-of-type { margin-top: 0; }
+body.mobile.diagram .d-bar {
+  left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(255, 255, 255, 0), #fff 30%); z-index: 8; gap: 6px;
+}
+body.mobile.diagram .d-hint { display: none; }
+body.mobile.diagram #d-back { margin-right: auto; padding: 10px 14px; }
+body.mobile.diagram .dbtn { padding: 10px 14px; }
+body.mobile.diagram .d-tag { font-size: 11px; top: -20px; }
+body.mobile.diagram .d-tag span { display: none; }
+body.mobile.diagram .d-toggles.two { grid-template-columns: 1fr 1fr; }
+body.mobile.diagram .dtog { padding: 9px 6px; }
+body.mobile.diagram .chip { padding: 9px 12px; }
+body.mobile.diagram .d-input { font-size: 16px; }

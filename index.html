@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Inter+Tight:wght@200;300&display=swap" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css" />
-  <link rel="stylesheet" href="explorer.css?v=202612012058" />
+  <link rel="stylesheet" href="explorer.css?v=202612012101" />
 </head>
 <body>
   <div id="map" aria-label="Map of Abu Dhabi"></div>
@@ -46,6 +46,9 @@
         </div>
       </div>
     </div>
+    <button type="button" class="panel round m-only" id="m-diagram" title="Make a diagram" aria-label="Make a diagram">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><rect x="7" y="7" width="6" height="6" rx="1.2" fill="currentColor"/></svg>
+    </button>
     <button type="button" class="panel round" id="toggle-right" aria-pressed="false" title="Hide the right panel for a bigger map">
       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12.5 3.5v13" stroke="currentColor" stroke-width="1.5"/></svg>
     </button>
@@ -161,11 +164,11 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
-  <script src="data/abudhabi.js?v=202612012058"></script>
-  <script src="geo.js?v=202612012058"></script>
-  <script src="export3dm.js?v=202612012058"></script>
-  <script src="diagram.js?v=202612012058"></script>
-  <script src="mobile.js?v=202612012058"></script>
-  <script src="app.js?v=202612012058"></script>
+  <script src="data/abudhabi.js?v=202612012101"></script>
+  <script src="geo.js?v=202612012101"></script>
+  <script src="export3dm.js?v=202612012101"></script>
+  <script src="diagram.js?v=202612012101"></script>
+  <script src="mobile.js?v=202612012101"></script>
+  <script src="app.js?v=202612012101"></script>
 </body>
 </html>
