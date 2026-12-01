@@ -112,10 +112,42 @@
   <div class="tip panel" id="tip" hidden></div>
   <div class="toast" id="toast" role="status" hidden></div>
 
+  <!-- Diagram mode: a page frame on the map + its controls (diagram.js) -->
+  <div id="diagram-ui" hidden>
+    <div class="d-frame" id="d-frame">
+      <div class="d-tag" id="d-tag"></div>
+      <span class="tk t1"></span><span class="tk t2"></span><span class="tk t3"></span><span class="tk t4"></span>
+      <svg class="d-overlay" id="d-overlay" preserveAspectRatio="none" aria-hidden="true"></svg>
+    </div>
+    <aside class="panel d-panel" aria-label="Diagram settings">
+      <h2>Diagram</h2>
+      <p class="d-sub">Set it up, then export. What's in the frame is what you get.</p>
+      <div class="d-lab">Theme</div><div class="d-chips d-themes" id="d-theme"></div>
+      <div class="d-lab">Camera <i>or drag in the frame</i></div><div class="d-chips d-views" id="d-view"></div>
+      <div class="d-chips" id="d-angle"></div>
+      <button type="button" class="chip fit" id="d-fit">Fit to circle</button>
+      <div class="d-lab">Show</div><div class="d-toggles" id="d-cats"></div>
+      <div class="d-lab">Page</div><div class="d-chips" id="d-page"></div>
+      <div class="d-lab">Style</div><div class="d-chips" id="d-style"></div>
+      <div class="d-lab">On the page</div><div class="d-toggles two" id="d-show"></div>
+      <div class="d-lab">Title</div>
+      <input class="d-input" id="d-title" type="text" aria-label="Title" />
+      <input class="d-input" id="d-subtitle" type="text" aria-label="Subtitle" />
+    </aside>
+    <div class="d-bar">
+      <button type="button" class="dbtn" id="d-back">← Back to explore</button>
+      <span class="d-hint" id="d-hint"></span>
+      <button type="button" class="dbtn" id="d-png">PNG</button>
+      <button type="button" class="dbtn dark" id="d-svg">SVG</button>
+      <button type="button" class="dbtn dark" id="d-pdf">PDF</button>
+    </div>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
   <script src="data/abudhabi.js"></script>
   <script src="geo.js"></script>
   <script src="export3dm.js"></script>
+  <script src="diagram.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

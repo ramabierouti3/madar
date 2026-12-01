@@ -208,14 +208,21 @@
     return ["case", inside, "#FFFFFF", CLAY];
   }
 
-  map.on("load", () => {
-    // Quiet the basemap: our own clay buildings replace its flat ones; water in the mood-board blue.
+  const basemapIds = new Set();
+  function restyleBasemap() {
     for (const layer of map.getStyle().layers) {
-      if (/building/.test(layer.id)) map.setLayoutProperty(layer.id, "visibility", "none");
+      if (!basemapIds.has(layer.id)) continue;
       if (layer.type === "background") map.setPaintProperty(layer.id, "background-color", "#EAEBEC");
       if (layer.type === "fill" && /water/.test(layer.id)) map.setPaintProperty(layer.id, "fill-color", "#D3E2EA");
       if (layer.type === "fill" && /park|landcover|landuse/.test(layer.id)) map.setPaintProperty(layer.id, "fill-opacity", 0.25);
     }
+  }
+
+  map.on("load", () => {
+    // Quiet the basemap: our own clay buildings replace its flat ones; water in the mood-board blue.
+    for (const layer of map.getStyle().layers) basemapIds.add(layer.id);
+    for (const layer of map.getStyle().layers) if (/building/.test(layer.id)) map.setLayoutProperty(layer.id, "visibility", "none");
+    restyleBasemap();
     const firstLabel = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
     map.setLight({ anchor: "viewport", color: "#ffffff", intensity: 0.32, position: [1.5, 200, 35] });
 
@@ -274,6 +281,14 @@
     applyLayers();
     refresh(true);
     intro();
+    Diagram.init({
+      map, D, Madar, ICON, reduce, basemapIds, restyleBasemap, applyLayers, nearestDistrict, toast,
+      area: () => area, radius: () => radius,
+      fileBase: () => fileBase(), download: (...a) => download(...a),
+      circleFeature: () => circleData(),
+      hideMarkers: (hidden) => { for (const m of [centreMarker, ringLabel]) if (m) m.getElement().style.visibility = hidden ? "hidden" : ""; },
+      clearFocus: () => { clearFocus(); $("answer").hidden = true; $("chips").hidden = false; },
+    });
   });
 
   function circleData() {
@@ -348,6 +363,7 @@
     if (map.getLayer("bld")) paintInside(area);
     const now = performance.now();
     if (!light || now - lastPanels > 120) { lastPanels = now; renderPanels(area); }
+    if (full && !light && window.Diagram) Diagram.refresh();
   }
 
   /**
@@ -398,6 +414,7 @@
 
   // --- Map clicks: move the circle, or measure -----------------------------------------------------------------------
   map.on("click", (e) => {
+    if (Diagram.isOpen()) return; // in Diagram mode the mouse only moves the camera
     if (tool === "measure") return addMeasurePoint(snapPoint(e));
     moveTo([e.lngLat.lng, e.lngLat.lat], false);
   });
@@ -650,7 +667,7 @@
         navigator.clipboard.writeText(text).then(() => toast("Copied. Paste it into your report."), () => toast("Couldn't copy: select the text instead."));
       });
       const diagram = el("button", { type: "button", class: "btn" }, "Make diagram");
-      diagram.addEventListener("click", () => makeDiagram(ans.title));
+      diagram.addEventListener("click", () => { setTool("walk"); Diagram.show(ans.title); });
       acts.append(copy, diagram);
     }
     const close = el("button", { type: "button", class: "btn" }, "Clear");
@@ -713,70 +730,7 @@
     }
   }));
 
-  /** Saves the current view as a PNG with title, key numbers, legend, north arrow and sources. */
-  function makeDiagram(title) {
-    map.once("render", () => {
-      const src = map.getCanvas();
-      const k = src.width / src.clientWidth;
-      const c = document.createElement("canvas");
-      c.width = src.width; c.height = src.height;
-      const g = c.getContext("2d");
-      g.drawImage(src, 0, 0);
-      const s = (v) => v * k;
-      const font = (w, px) => `${w} ${s(px)}px Inter, system-ui, sans-serif`;
-      const round = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
-      // Title card.
-      g.fillStyle = "rgba(255,255,255,0.96)";
-      round(s(24), s(24), s(380), s(176), s(20));
-      g.fillStyle = "#16181B";
-      g.font = font(600, 20);
-      g.fillText(title || `${state.minutes}-minute walk`, s(44), s(62), s(340));
-      g.font = font(400, 13);
-      g.fillStyle = "#6B7077";
-      const district = nearestDistrict(area.centre);
-      g.fillText(`${district ? district + ", " : ""}Abu Dhabi · ${fmt(radius)} m radius`, s(44), s(86));
-      g.fillStyle = "#16181B";
-      g.font = font(300, 40);
-      g.fillText(fmt(area.people), s(44), s(140));
-      g.font = font(400, 13);
-      g.fillStyle = "#6B7077";
-      g.fillText(`residents · ${fmt(area.count)} buildings · FAR ${fmt(area.far, 2)}`, s(44), s(166));
-      // Legend: each item as wide as its text.
-      const items = Object.entries(Madar.USE).map(([key, u]) => ({ u, text: `${u.label} ${fmt(area.mix[key] * 100)}%` }));
-      g.font = font(500, 12);
-      const widths = items.map((it) => g.measureText(it.text).width + s(18 + 22));
-      g.fillStyle = "rgba(255,255,255,0.96)";
-      round(s(24), c.height - s(24) - s(40), s(32) + widths.reduce((x, w) => x + w, 0), s(40), s(14));
-      let lx = s(40);
-      items.forEach((it, i) => {
-        const y = c.height - s(24) - s(20);
-        g.fillStyle = it.u.colour;
-        g.fillRect(lx, y - s(6), s(12), s(12));
-        g.fillStyle = "#16181B";
-        g.fillText(it.text, lx + s(18), y + s(4));
-        lx += widths[i];
-      });
-      // North arrow.
-      const nx = c.width - s(56), ny = s(60);
-      g.save();
-      g.translate(nx, ny);
-      g.rotate((-map.getBearing() * Math.PI) / 180);
-      g.fillStyle = "#16181B";
-      g.beginPath(); g.moveTo(0, -s(18)); g.lineTo(s(8), s(8)); g.lineTo(0, s(3)); g.lineTo(-s(8), s(8)); g.closePath(); g.fill();
-      g.font = font(600, 11);
-      g.textAlign = "center";
-      g.fillText("N", 0, s(24));
-      g.restore();
-      // Sources.
-      g.font = font(400, 11);
-      g.fillStyle = "rgba(22,24,27,0.7)";
-      g.textAlign = "right";
-      g.fillText(`Data: Overture Maps, © OpenStreetMap contributors, WorldPop 2025 · ${map.getPitch() > 5 ? "3D view, not to scale" : "plan view"} · Madar`, c.width - s(24), c.height - s(28));
-      c.toBlob((blob) => { download(`${fileBase()} diagram.png`, blob); toast("Diagram saved as PNG."); });
-    });
-    map.triggerRepaint();
-  }
-  $("diagram").addEventListener("click", () => makeDiagram());
+  $("diagram").addEventListener("click", () => { setTool("walk"); Diagram.show(); });
 
   // --- Start ----------------------------------------------------------------------------------------------------------
   setSlider();
