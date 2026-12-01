@@ -318,8 +318,9 @@ body.mobile .spane .left, body.mobile .spane .right, body.mobile .spane .ask {
 body.mobile .spane .right { display: flex; flex-direction: column; gap: 4px; }
 body.mobile .spane .right .card { box-shadow: none; padding: 10px 0; border-radius: 0; border-bottom: 1px solid var(--hair); }
 body.mobile .spane .layer { padding: 11px 6px; }
-body.mobile .big span { font-size: 56px; }
-body.mobile .big small { font-size: 17px; }
+body.mobile .big span { font-size: 38px; letter-spacing: -0.03em; }
+body.mobile .big { margin: 8px 0 0; }
+body.mobile .big small { font-size: 15px; }
 body.mobile .slider { margin-top: 14px; }
 body.mobile .spane .chips { display: flex; justify-content: flex-start; }
 body.mobile .spane .chips button { background: var(--soft); box-shadow: none; }
