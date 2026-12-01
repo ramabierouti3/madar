@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Madar · Abu Dhabi</title>
+  <meta name="description" content="Explore Abu Dhabi block by block: walk catchments, land use, heights, green space and amenities. Ask questions, export DXF and 3dm." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Inter+Tight:wght@200;300&display=swap" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css" />
+  <link rel="stylesheet" href="explorer.css" />
+</head>
+<body>
+  <div id="map" aria-label="Map of Abu Dhabi"></div>
+  <div id="intro" class="intro" aria-hidden="true"><span>Abu Dhabi</span></div>
+
+  <header class="top">
+    <a class="panel brand" href="#" id="home" title="Back to the start view">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="1.6"/><circle class="core" cx="14" cy="14" r="6.5"/><path d="M2 14h24M14 2v24" stroke="currentColor" stroke-width="1"/></svg>
+      Madar
+    </a>
+    <div class="panel search" role="search">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="1.6"/></svg>
+      <input id="search" type="search" placeholder="Search a district or place" autocomplete="off" aria-label="Search a district or place" />
+      <ul id="results" class="results" role="listbox" hidden></ul>
+    </div>
+    <div class="panel seg" role="group" aria-label="View">
+      <button type="button" data-view="2d">2D</button><button type="button" data-view="3d" class="on">3D</button>
+    </div>
+    <div class="panel seg" role="group" aria-label="Tool">
+      <button type="button" data-tool="walk" class="on" title="Drag the circle, or click the map to move it">Walk</button>
+      <button type="button" data-tool="measure" title="Click points to measure; double-click to finish">Measure</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="panel seg">
+      <button type="button" id="diagram" title="Save this view as a PNG with title, legend and sources">Diagram</button>
+      <div class="menu-wrap">
+        <button type="button" id="export" class="accent" aria-haspopup="true" aria-expanded="false">Export</button>
+        <div class="menu panel" id="export-menu" hidden>
+          <button type="button" data-export="dxf"><b>DXF</b><span>AutoCAD / Rhino · buildings extruded, layers by use</span></button>
+          <button type="button" data-export="3dm"><b>3dm</b><span>Rhino · closed buildings, green, roads</span></button>
+          <button type="button" data-export="csv"><b>CSV</b><span>Excel · one row per building</span></button>
+        </div>
+      </div>
+    </div>
+    <button type="button" class="panel round" id="toggle-right" aria-pressed="false" title="Hide the right panel for a bigger map">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12.5 3.5v13" stroke="currentColor" stroke-width="1.5"/></svg>
+    </button>
+  </header>
+
+  <aside class="panel left" aria-label="This area">
+    <div class="place"><span><b id="walk-title">10-minute walk</b> <span id="walk-from"></span></span><span id="walk-m">800 m</span></div>
+    <div class="big"><span id="people">0</span><small>residents</small></div>
+    <p class="sub" id="people-sub"></p>
+    <div class="slider">
+      <input id="minutes" type="range" min="2" max="20" step="1" value="10" aria-label="Walking time in minutes" />
+      <output id="minutes-out" for="minutes">10 min</output>
+    </div>
+    <div class="ticks"><span>5</span><span>10</span><span>15</span><span>20 min</span></div>
+    <div class="hr"></div>
+    <div class="h">Land use <i title="Share of estimated floor area">by floor area</i></div>
+    <div class="mix" id="mix"></div>
+    <div class="keys" id="keys"></div>
+    <p class="note" id="mix-note"></p>
+    <div class="hr"></div>
+    <div class="h">Within reach <i id="reach-note">walking</i></div>
+    <div class="walk" id="reach"></div>
+    <button type="button" class="more" id="more" aria-expanded="false">All places</button>
+    <div class="all" id="all" hidden></div>
+  </aside>
+
+  <aside class="right" id="right" aria-label="Layers and details">
+    <section class="panel card">
+      <div class="h">Layers <i id="layers-on"></i></div>
+      <div class="layers" id="layers"></div>
+    </section>
+    <section class="panel card">
+      <div class="h">Building heights <i>buildings by floors</i></div>
+      <div class="bars" id="bars"></div>
+      <div class="legend-h"><span>1–2</span><span>6–10</span><span>41+</span></div>
+      <p class="note" id="height-note"></p>
+    </section>
+    <section class="panel card">
+      <div class="h">Nearest <i>from the centre</i></div>
+      <ul class="nearest" id="nearest"></ul>
+    </section>
+  </aside>
+
+  <div class="ctrl">
+    <button type="button" class="compass" id="compass" title="Point north"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M15 3l5 13h-10z" fill="#E86F5C"/><path d="M15 27l5-11h-10z" fill="#C9CBCF"/></svg></button>
+    <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+    <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+  </div>
+
+  <div class="ask" id="ask">
+    <div class="answer panel" id="answer" hidden></div>
+    <div class="chips" id="chips">
+      <button type="button">Schools within 10 min</button>
+      <button type="button">Where are homes far from a clinic?</button>
+      <button type="button">How green is this area?</button>
+      <button type="button">Tallest buildings</button>
+    </div>
+    <form class="panel askbar" id="ask-form">
+      <svg class="spark" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 1l2.4 7.6L21 11l-7.6 2.4L11 21l-2.4-7.6L1 11l7.6-2.4z"/></svg>
+      <input id="ask-input" type="text" placeholder="Ask about this area…  ( / )" autocomplete="off" aria-label="Ask about this area" />
+      <button type="submit" class="go" aria-label="Ask"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5L10 4l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </form>
+  </div>
+
+  <div class="measure-pill panel" id="measure-pill" hidden><span id="measure-text">Click points to measure</span><button type="button" id="measure-clear">Clear</button></div>
+  <div class="tip panel" id="tip" hidden></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
+  <script src="data/abudhabi.js"></script>
+  <script src="geo.js"></script>
+  <script src="export3dm.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
