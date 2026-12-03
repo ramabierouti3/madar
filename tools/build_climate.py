@@ -7,10 +7,12 @@ and wind, plus UTCI ("feels like") twice: in the shade (radiant temperature = ai
 and in the sun (radiant temperature raised by 0.03 °C per W/m² of sunshine, at most +30 °C:
 an indicative estimate for a person in direct sun, good for comparing, not a certified study).
 UTCI comes from pythermalcomfort. Wind rose: share of hours from each of 16 directions.
+Wind direction per month × hour: the vector average (where the wind typically comes from), and
+'steady' (0–1): how consistent that direction is.
 
 Usage: python3 tools/build_climate.py data/climate.js   (needs internet and pythermalcomfort)
 """
-import json, sys, urllib.request, collections, statistics as st
+import json, sys, math, urllib.request, collections, statistics as st
 from pythermalcomfort.models import utci
 
 LAT, LON = 24.47, 54.37
@@ -30,6 +32,10 @@ for i, t in enumerate(h["time"]):
         if h[k][i] is not None:
             acc[(m, hr)][k].append(h[k][i])
     w = h["wind_direction_10m"][i]
+    if w is not None and h["wind_speed_10m"][i] is not None:
+        # Wind vector (blowing FROM w): summed per month × hour for the typical direction.
+        acc[(m, hr)]["u"].append(h["wind_speed_10m"][i] * math.sin(math.radians(w)))
+        acc[(m, hr)]["v"].append(h["wind_speed_10m"][i] * math.cos(math.radians(w)))
     if w is not None:
         sector = int(((w + 11.25) % 360) // 22.5)
         rose[sector] += 1
@@ -38,7 +44,7 @@ for i, t in enumerate(h["time"]):
         if m in (11, 12, 1, 2, 3): season_rose["winter"][sector] += 1
 
 value = lambda x: float(x.utci if hasattr(x, "utci") else x)
-out = {k: [] for k in ("temp", "rh", "wind", "sun", "shade", "radiation")}
+out = {k: [] for k in ("temp", "rh", "wind", "dir", "steady", "sun", "shade", "radiation")}
 for m in range(1, 13):
     row = {k: [] for k in out}
     for hr in range(24):
@@ -49,6 +55,9 @@ for m in range(1, 13):
         dmrt = min(30.0, 0.03 * sw)
         row["temp"].append(round(ta, 1)); row["rh"].append(round(rh)); row["wind"].append(round(v10, 1))
         row["radiation"].append(round(sw))
+        u, vv = st.mean(a["u"]), st.mean(a["v"])
+        row["dir"].append(round(math.degrees(math.atan2(u, vv)) % 360))  # typical direction the wind comes FROM
+        row["steady"].append(round(math.hypot(u, vv) / max(0.1, v10), 2))  # 1 = always that direction, 0 = all over
         row["shade"].append(round(value(utci(tdb=ta, tr=ta, v=v, rh=rh, limit_inputs=False)), 1))
         row["sun"].append(round(value(utci(tdb=ta, tr=ta + dmrt, v=v, rh=rh, limit_inputs=False)), 1))
     for k in out: out[k].append(row[k])

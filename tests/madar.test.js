@@ -119,10 +119,54 @@ test("heat stress categories follow UTCI bands", () => {
   assert.equal(Climate.stress(20).label, "No thermal stress");
 });
 
+// --- Wind (wind.js) ----------------------------------------------------------------------------------------
+const Wind = require("../wind.js");
+
+test("wind: a single block slows the air behind it and speeds it up beside it", () => {
+  const N = 90, solid = new Uint8Array(N * N);
+  for (let j = 38; j < 52; j++) for (let i = 25; i < 35; i++) solid[i + j * N] = 1; // a block in the middle of the stream
+  const s = Wind.makeSolver(N, N, solid, 0.1, 0.005, 0);
+  s.step(900);
+  const { ux, uy } = s.field();
+  const at = (i, j) => Math.hypot(ux[i + j * N], uy[i + j * N]);
+  for (let c = 0; c < N * N; c++) assert.ok(Number.isFinite(ux[c]) && Number.isFinite(uy[c]));
+  assert.ok(at(36, 45) < 0.5, "sheltered right behind the block");
+  assert.ok(at(30, 30) > 1.05, "faster past the side of the block");
+  assert.ok(Math.abs(at(5, 10) - 1) < 0.2, "the open wind arrives at its own speed");
+});
+
+test("wind: the grid marks buildings as solid, and street wind is a share between 0 and 1-ish", () => {
+  const c = D.toM([54.372, 24.492]);
+  const g = Wind.grid(D, c, 400, 315, 100);
+  let solid = 0; for (const v of g.solid) solid += v;
+  assert.ok(solid / g.solid.length > 0.05 && solid / g.solid.length < 0.6);
+  const b = Madar.catchment(D, c, 400).buildings.find((x) => x.area > 800);
+  assert.ok(Wind.solidAt(g, b.c[0], b.c[1]), "a large building's centre is solid");
+  const s = Wind.makeSolver(g.N, g.N, g.solid, 0.12);
+  s.step(300);
+  const f = s.field();
+  const st = Wind.streetStats(g, f.ux, f.uy, Climate.streets(D, c, 400).points);
+  assert.ok(st.n > 100 && st.mean > 0.05 && st.mean < 1.5);
+  assert.ok(st.breezy + st.still <= 1 + 1e-9);
+  const lines = Wind.streamlines(g, f.ux, f.uy);
+  assert.ok(lines.length > 20);
+  for (const line of lines.slice(0, 20)) for (const [x, y] of line) assert.ok(Math.hypot(x - c[0], y - c[1]) <= 400 + 1e-6);
+});
+
+test("weather file: wind direction and steadiness for every month and hour", () => {
+  require("../data/climate.js");
+  const W = window.MADAR_CLIMATE;
+  assert.equal(W.dir.length, 12); assert.equal(W.dir[0].length, 24);
+  assert.ok(W.dir.flat().every((d) => d >= 0 && d < 360));
+  assert.ok(W.steady.flat().every((x) => x >= 0 && x <= 1));
+  assert.equal(Wind.name16(W.dir[5][15]), "NW"); // the summer afternoon sea breeze
+});
+
 test("units: metric and imperial lengths, areas, °C/°F; asking in miles or feet", () => {
   const Units = require("../units.js");
   Units.set({ sys: "metric", temp: "C" });
   assert.equal(Units.len(800), "800 m");
+  assert.equal(Units.speed(5), "5.0 m/s");
   assert.equal(Units.land(25000), "2.50 ha");
   assert.equal(Units.temp(40), "40°");
   Units.set({ sys: "imperial", temp: "F" });

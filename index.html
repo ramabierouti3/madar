@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Inter+Tight:wght@200;300&display=swap" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css" />
-  <link rel="stylesheet" href="explorer.css?v=202612031800" />
+  <link rel="stylesheet" href="explorer.css?v=202612032100" />
 </head>
 <body>
   <div id="map" aria-label="Map of Abu Dhabi"></div>
@@ -133,6 +133,32 @@
 
   <!-- Climate mode (climate-ui.js) -->
   <aside class="climate-panel" id="climate-panel" hidden aria-label="Climate">
+    <section class="panel card cl-layers">
+      <div class="h">On the map</div>
+      <div class="cl-seg cl-toggles" id="cl-layers"><button type="button" data-l="shadows">Shadows</button><button type="button" data-l="sunhours">Sun hours</button><button type="button" data-l="wind">Wind</button><button type="button" data-l="sunpath">Sun path</button></div>
+    </section>
+    <section class="panel card" id="cl-suncard" hidden>
+      <div class="h">Sun on the ground <i id="cl-swhen"></i></div>
+      <div class="cl-wtop"><div><span class="cl-big" id="cl-shours">–</span></div></div>
+      <p class="cl-note" id="cl-ssub"></p>
+      <div class="cl-grad"><span id="cl-sgrad"></span><div><em>0</em><em>2</em><em>4</em><em>6</em><em>8</em><em>10</em><em>13 h</em></div></div>
+      <div class="cl-seg" id="cl-solst"><button type="button" data-m="6">21 Jun · summer</button><button type="button" data-m="12">21 Dec · winter</button></div>
+      <p class="cl-note" id="cl-sopen"></p>
+    </section>
+    <section class="panel card" id="cl-windcard">
+      <div class="h">Wind <i id="cl-wwhen"></i></div>
+      <div class="cl-wtop"><div><span class="cl-big" id="cl-wspeed">–</span></div><div class="cl-wfrom"><svg id="cl-warrow" viewBox="-20 -20 40 40" aria-hidden="true"></svg><span id="cl-wdir"></span></div></div>
+      <p class="cl-note" id="cl-wsub"></p>
+      <div class="cl-wbar" id="cl-wbar"><i class="b"></i><i class="m"></i><i class="s"></i></div>
+      <div class="cl-key" id="cl-wkey"></div>
+      <div class="cl-grad"><span id="cl-wgrad"></span><div><em>still</em><em>half</em><em>as open wind</em></div></div>
+      <div class="cl-sub">Through the day <i id="cl-wmonth"></i></div>
+      <div class="cl-wday" id="cl-wday"></div>
+      <div class="cl-hl"><span>12 am</span><span>6 am</span><span>noon</span><span>6 pm</span><span></span></div>
+      <p class="cl-note" id="cl-wbreeze"></p>
+      <div class="cl-windrow"><svg id="cl-rose" viewBox="0 0 100 100" aria-label="Wind rose"></svg><div><p class="cl-note" id="cl-wind"></p><div class="cl-seg" id="cl-season"><button type="button" data-s="all" class="on">All year</button><button type="button" data-s="summer">Summer</button><button type="button" data-s="winter">Winter</button></div></div></div>
+      <p class="cl-note cl-fine">2D simulation at street level (lattice Boltzmann with LES), buildings as walls, typical wind for this month and hour (ERA5, 10 m). Good for comparing streets; not a wind-tunnel study.</p>
+    </section>
     <section class="panel card">
       <div class="h">Streets in shade <i id="cl-when"></i></div>
       <div class="cl-big" id="cl-shade">–</div>
@@ -158,11 +184,6 @@
       <div class="cl-heatwrap"><div class="cl-hm-months" id="cl-heat-months"></div><div class="cl-heat" id="cl-heat"></div></div>
       <div class="cl-hl"><span>6 am</span><span>noon</span><span>7 pm</span></div>
       <div class="cl-key"><span style="--c:#9BD3A6">none</span><span style="--c:#F7C873">moderate</span><span style="--c:#F2994A">strong</span><span style="--c:#D9542B">very strong</span><span style="--c:#9F2A12">extreme</span></div>
-    </section>
-    <section class="panel card">
-      <div class="h">Wind <i>2016–2025</i></div>
-      <div class="cl-windrow"><svg id="cl-rose" viewBox="0 0 100 100" aria-label="Wind rose"></svg><p class="cl-note" id="cl-wind"></p></div>
-      <div class="cl-seg" id="cl-season"><button type="button" data-s="all" class="on">All year</button><button type="button" data-s="summer">Summer</button><button type="button" data-s="winter">Winter</button></div>
     </section>
     <p class="cl-foot">Shadows from buildings only (no trees). Heights are partly estimated. Weather: Open-Meteo (ERA5), CC BY 4.0.</p>
   </aside>
@@ -203,6 +224,7 @@
       <h2>Diagram</h2>
       <p class="d-sub">Set it up, then export. What's in the frame is what you get.</p>
       <div class="d-lab">Theme</div><div class="d-chips d-themes" id="d-theme"></div>
+      <div id="d-climate" hidden><div class="d-lab">Day and time <i>typical weather</i></div><div class="d-chips" id="d-month"></div><div class="d-chips" id="d-hour"></div></div>
       <div class="d-lab">Camera <i>or drag in the frame</i></div><div class="d-chips d-views" id="d-view"></div>
       <div class="d-chips" id="d-angle"></div>
       <button type="button" class="chip fit" id="d-fit">Fit to circle</button>
@@ -227,16 +249,18 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
-  <script src="data/abudhabi.js?v=202612031800"></script>
-  <script src="units.js?v=202612031800"></script>
-  <script src="geo.js?v=202612031800"></script>
-  <script src="save.js?v=202612031800"></script>
-  <script src="export3dm.js?v=202612031800"></script>
-  <script src="data/climate.js?v=202612031800"></script>
-  <script src="climate.js?v=202612031800"></script>
-  <script src="climate-ui.js?v=202612031800"></script>
-  <script src="diagram.js?v=202612031800"></script>
-  <script src="mobile.js?v=202612031800"></script>
-  <script src="app.js?v=202612031800"></script>
+  <script src="data/abudhabi.js?v=202612032100"></script>
+  <script src="units.js?v=202612032100"></script>
+  <script src="geo.js?v=202612032100"></script>
+  <script src="save.js?v=202612032100"></script>
+  <script src="export3dm.js?v=202612032100"></script>
+  <script src="data/climate.js?v=202612032100"></script>
+  <script src="climate.js?v=202612032100"></script>
+  <script src="wind.js?v=202612032100"></script>
+  <script src="climate-fx.js?v=202612032100"></script>
+  <script src="climate-ui.js?v=202612032100"></script>
+  <script src="diagram.js?v=202612032100"></script>
+  <script src="mobile.js?v=202612032100"></script>
+  <script src="app.js?v=202612032100"></script>
 </body>
 </html>

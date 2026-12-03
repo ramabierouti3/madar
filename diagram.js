@@ -15,6 +15,7 @@ const Diagram = (() => {
   let ctx = null;
   let open = false;
   let before = null; // camera to go back to
+  let wasClimate = false; // Climate mode was open when the diagram started
   const $ = (id) => document.getElementById(id);
 
   // --- What a diagram is ---------------------------------------------------------------------------
@@ -26,7 +27,11 @@ const Diagram = (() => {
     walk: { label: "Walk to places" },
     population: { label: "Population" },
     shade: { label: "Shade" },
+    wind: { label: "Wind" },
+    sunhours: { label: "Sun hours" },
   };
+  const CLIMATE_THEMES = ["shade", "wind", "sunhours"];
+  const hasClimate = () => typeof ClimateUI !== "undefined";
   const VIEWS = {
     plan: { label: "Plan", bearing: 0, pitch: 0 },
     ne: { label: "↗ NE", bearing: 45, pitch: 55 },
@@ -130,7 +135,11 @@ const Diagram = (() => {
     map.setLayoutProperty("places", "visibility", st.theme === "walk" && groups.length ? "visible" : "none");
     map.setFilter("places", ["all", ["in", ["get", "g"], ["literal", groups]], ["within", ctx.circleFeature()]]);
     map.setPaintProperty("places", "circle-radius", ["interpolate", ["linear"], ["zoom"], 13, 3, 17, 8]);
-    if (typeof ClimateUI !== "undefined") ClimateUI.showShadowsForDiagram(st.theme === "shade");
+    if (hasClimate()) {
+      ClimateUI.showShadowsForDiagram(st.theme === "shade");
+      ClimateUI.windForDiagram(st.theme === "wind", climateChanged);
+      ClimateUI.sunHoursForDiagram(st.theme === "sunhours", climateChanged);
+    }
     ctx.hideMarkers(true);
   }
 
@@ -150,7 +159,7 @@ const Diagram = (() => {
     map.setPaintProperty("circle-line", "line-dasharray", [1, 0]);
     map.setPaintProperty("circle-fill", "fill-opacity", 0.035);
     ctx.hideMarkers(false);
-    if (typeof ClimateUI !== "undefined") ClimateUI.showShadowsForDiagram(false);
+    if (hasClimate()) { ClimateUI.showShadowsForDiagram(false); ClimateUI.windForDiagram(false); ClimateUI.sunHoursForDiagram(false); }
     ctx.applyLayers();
   }
 
@@ -173,7 +182,9 @@ const Diagram = (() => {
 
   function defaultTitle() {
     const m = Math.round(ctx.radius() / ctx.Madar.WALK);
-    return { landuse: "Land use", heights: "Building heights", figure: "Figure-ground", green: "Green network", walk: "Walk to places", population: "Population", shade: "Shade" }[st.theme] + (st.theme === "shade" && typeof ClimateUI !== "undefined" ? `, ${ClimateUI.current().when}` : `, ${m}-minute walk`);
+    if (st.theme === "wind" && hasClimate()) return `Wind at street level, ${ClimateUI.windSummary().when}`;
+    if (st.theme === "sunhours" && hasClimate()) return `Hours of sun, ${ClimateUI.sunSummary().when}`;
+    return { landuse: "Land use", heights: "Building heights", figure: "Figure-ground", green: "Green network", walk: "Walk to places", population: "Population", shade: "Shade" }[st.theme] + (st.theme === "shade" && hasClimate() ? `, ${ClimateUI.current().when}` : `, ${m}-minute walk`);
   }
   function defaultSubtitle() {
     const district = ctx.nearestDistrict(ctx.area().centre);
@@ -186,7 +197,17 @@ const Diagram = (() => {
     if (st.theme === "heights") return [[fmt(Units.st.sys === "imperial" ? (a.tallest ? a.tallest.height : 0) * Units.FT : (a.tallest ? a.tallest.height : 0)), `${Units.heightUnit()} tallest`], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
     if (st.theme === "figure") return [[fmt(a.count), "buildings"], [`${fmt(a.coverage * 100)}%`, "covered"], [fmt(a.far, 2), "FAR"]];
     if (st.theme === "population") return [[fmt(a.people), "residents"], [fmt(Units.perLand(a.density)), `people per ${Units.landWord()}`], [`${fmt(Units.areaValue(a.floorArea / Math.max(1, a.people)))} ${Units.areaUnit()}`, "floor area per person"]];
-    if (st.theme === "shade" && typeof ClimateUI !== "undefined") { const c = ClimateUI.current(); return [[`${fmt(c.share * 100)}%`, "streets in shade"], [`${fmt(c.sun.altitude)}°`, "sun height"], [fmt(a.count), "buildings"]]; }
+    if (st.theme === "shade" && hasClimate()) { const c = ClimateUI.current(); return [[`${fmt(c.share * 100)}%`, "streets in shade"], [`${fmt(c.sun.altitude)}°`, "sun height"], [fmt(a.count), "buildings"]]; }
+    if (st.theme === "wind" && hasClimate()) {
+      const w = ClimateUI.windSummary();
+      if (!w.stats) return [["…", "simulating the wind"], [Units.speed(w.speed), `open wind from the ${w.from}`]];
+      return [[`${fmt(w.stats.mean * 100)}%`, "of the open wind reaches the streets"], [Units.speed(w.speed), `open wind from the ${w.from}`], [`${fmt(w.stats.still * 100)}%`, "of streets nearly still"]];
+    }
+    if (st.theme === "sunhours" && hasClimate()) {
+      const sh = ClimateUI.sunSummary();
+      if (!sh.res) return [["…", "tracing shadows"]];
+      return [[`${fmt(sh.res.street, 1)} h`, "of sun on streets (mean)"], [`${fmt(sh.res.open, 1)} h`, "on all open ground"], [`${fmt(sh.res.daylight, 1)} h`, "of daylight"]];
+    }
     return [[fmt(a.people), "residents"], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
   }
   /** The key numbers as shown: each of the 3 slots is the default unless typed over (value and label separately). */
@@ -227,7 +248,9 @@ const Diagram = (() => {
     if (st.theme === "heights") items.push(["grad:heights", "Low → high"]);
     if (st.theme === "figure") items.push([STYLES[st.style].ink, "Buildings in the circle"]);
     if (st.theme === "population") items.push([HOMES, "Homes (residential and mixed use)"]);
-    if (st.theme === "shade" && typeof ClimateUI !== "undefined") items.push(["#9AA1AB", ClimateUI.current().label]);
+    if (st.theme === "shade" && hasClimate()) items.push(["#9AA1AB", ClimateUI.current().label]);
+    if (st.theme === "wind") items.push(["grad:wind", "Wind speed ÷ open wind: still → as fast"]);
+    if (st.theme === "sunhours") items.push(["grad:sun", "Hours of direct sun: 0 → 13+"]);
     if (st.cats.green && st.theme !== "walk") items.push([STYLES[st.style].green, "Green space"]);
     return items;
   }
@@ -272,7 +295,8 @@ const Diagram = (() => {
       const items = legendItems(a);
       if (items.length) {
         const size = 4 * u, gap = 7 * u;
-        const widths = items.map(([, label]) => 4.5 * u + textW(label, size) + gap);
+        const swatch = (colour) => (colour === "grad:wind" || colour === "grad:sun" ? 16 * u : 3.4 * u);
+        const widths = items.map(([colour, label]) => 1.1 * u + swatch(colour) + textW(label, size) + gap);
         const total = widths.reduce((s, x) => s + x, 0) + 6 * u;
         const rows = [[]];
         let rowW = 0;
@@ -286,12 +310,17 @@ const Diagram = (() => {
           let x = m + 4 * u;
           const y = y0 + 2 * u + r * 8.5 * u + 4.2 * u;
           for (const [[colour, label], wd] of row) {
+            const sw = swatch(colour);
             if (colour.startsWith("grad:")) {
-              const stops = colour === "grad:pop" ? ["#FFE3A3", "#F2994A", "#9F2A12"] : st.style === "night" ? ["#4A5058", "#C9CED3"] : ["#ECECEA", "#3E444B"];
-              out.push(`<defs><linearGradient id="lg-${r}"><stop offset="0" stop-color="${stops[0]}"/><stop offset="1" stop-color="${stops[stops.length - 1]}"/></linearGradient></defs>`);
-              out.push(`<rect x="${x}" y="${(y - 1.7 * u).toFixed(2)}" width="${3.4 * u}" height="${3.4 * u}" rx="${0.8 * u}" fill="url(#lg-${r})"/>`);
-            } else out.push(`<rect x="${x.toFixed(2)}" y="${(y - 1.7 * u).toFixed(2)}" width="${3.4 * u}" height="${3.4 * u}" rx="${0.8 * u}" fill="${colour}"/>`);
-            out.push(t(x + 4.8 * u, y + 1.1 * u, size, 500, S.text, label));
+              const stops = colour === "grad:pop" ? ["#FFE3A3", "#F2994A", "#9F2A12"]
+                : colour === "grad:wind" ? ["#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725"]
+                : colour === "grad:sun" ? ["#252E3B", "#4A5C77", "#8E9EB5", "#D9D2B8", "#F3CB6E", "#EFA43A", "#DD7A16"]
+                : st.style === "night" ? ["#4A5058", "#C9CED3"] : ["#ECECEA", "#3E444B"];
+              const gid = `lg-${colour.slice(5)}-${r}`;
+              out.push(`<defs><linearGradient id="${gid}">${stops.map((c2, i) => `<stop offset="${(i / (stops.length - 1)).toFixed(2)}" stop-color="${c2}"/>`).join("")}</linearGradient></defs>`);
+              out.push(`<rect x="${x.toFixed(2)}" y="${(y - 1.7 * u).toFixed(2)}" width="${sw.toFixed(2)}" height="${3.4 * u}" rx="${0.8 * u}" fill="url(#${gid})"/>`);
+            } else out.push(`<rect x="${x.toFixed(2)}" y="${(y - 1.7 * u).toFixed(2)}" width="${sw.toFixed(2)}" height="${3.4 * u}" rx="${0.8 * u}" fill="${colour}"/>`);
+            out.push(t(x + sw + 1.4 * u, y + 1.1 * u, size, 500, S.text, label));
             x += wd;
           }
         });
@@ -406,6 +435,13 @@ const Diagram = (() => {
       const pcs = ClimateUI.current().pieces.filter((p) => inBox(p));
       group("Shadows", `fill="${st.style === "night" ? "#11151A" : "#B5BBC3"}"`, pcs.map((p) => `<path d="${d(p.map(D.toLL))}"/>`));
     }
+    if (st.theme === "sunhours" && hasClimate()) {
+      const sh = ClimateUI.sunSummary().res;
+      if (sh) {
+        const [x0, y0] = P(sh.coordinates[0]), [x1, y1] = P(sh.coordinates[2]);
+        groups.push(`<g id="Sun hours"><image x="${fx(x0)}" y="${fx(y0)}" width="${fx(x1 - x0)}" height="${fx(y1 - y0)}" preserveAspectRatio="none" href="${sh.url}" xlink:href="${sh.url}"/></g>`);
+      }
+    }
     const visible = D.buildings.filter((b) => inBox(b.m));
     const isIn = (b) => Math.hypot(b.c[0] - c[0], b.c[1] - c[1]) <= r;
     if (st.cats.outside) group("Buildings outside the circle", `fill="${S.clayOut}"`, visible.filter((b) => !isIn(b)).map((b) => `<path d="${d(b.ll)}"/>`));
@@ -436,6 +472,21 @@ const Diagram = (() => {
         group(`Places – ${Madar.GROUPS[g].label}`, `fill="${ctx.ICON[g]}" stroke="#fff" stroke-width="0.3"`, list);
       }
     }
+    if (st.theme === "wind" && typeof ClimateFX !== "undefined") {
+      // Flow lines, one group per speed band (so each band is its own layer in Illustrator).
+      const bands = [[0, 0.2, "still"], [0.2, 0.4, "light"], [0.4, 0.6, "moderate"], [0.6, 0.8, "breezy"], [0.8, 1e9, "as fast as the open wind"]];
+      const runs = bands.map(() => []);
+      for (const line of ClimateFX.lines()) {
+        let cur = null, band = -1;
+        for (const [x, y, sp] of line) {
+          const bi = bands.findIndex(([lo, hi]) => sp >= lo && sp < hi);
+          if (bi !== band) { if (cur && cur.length > 1) runs[band].push(cur); cur = cur ? [cur[cur.length - 1]] : []; band = bi; }
+          cur.push(D.toLL([x, y]));
+        }
+        if (cur && cur.length > 1) runs[band].push(cur);
+      }
+      bands.forEach(([lo, hi, label], i) => group(`Wind – ${label}`, `fill="none" stroke="${Wind.colour(Math.min(1, (lo + Math.min(hi, 1)) / 2))}" stroke-width="0.32" stroke-linecap="round" stroke-linejoin="round"`, runs[i].map((ln) => `<path d="${d(ln, false)}"/>`)));
+    }
     if (st.cats.circle) group("Walking circle", `fill="none" stroke="${S.circle}" stroke-width="0.4" stroke-dasharray="2 1.4"`, [`<path d="${d(Madar.circleLL(D, c, r, 128))}"/>`]);
     return { svg: groups.join(""), mPerUnit: mPerPx / k };
   }
@@ -448,7 +499,7 @@ const Diagram = (() => {
     const font = forPdf ? "Helvetica" : "Inter, 'Helvetica Neue', Arial, sans-serif";
     // Every category is a top-level group: Illustrator makes each one a layer (inside "Layer 1";
     // the helper script in extras/ lifts them to the top level).
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">` +
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">` +
       v.svg + pageOverlay(W, H, ctx.map.getBearing(), v.mPerUnit, font) + `</svg>`;
   }
 
@@ -469,6 +520,7 @@ const Diagram = (() => {
       out.width = Math.round(f.w * k); out.height = Math.round(f.h * k);
       const g = out.getContext("2d");
       g.drawImage(src, f.x * k, f.y * k, f.w * k, f.h * k, 0, 0, out.width, out.height);
+      if (st.theme === "wind" && typeof ClimateFX !== "undefined") ClimateFX.drawLinesOn(g, out.width / f.w, f.x * (out.width / f.w), f.y * (out.width / f.w));
       map.setPixelRatio(old);
       const mPerPx = (40075016.686 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
       const overlay = `<svg xmlns="http://www.w3.org/2000/svg" width="${out.width}" height="${out.height}" viewBox="0 0 ${W} ${H}">${pageOverlay(W, H, map.getBearing(), map.getPitch() < 1 ? mPerPx * (f.w / W) : 0)}</svg>`;
@@ -524,6 +576,8 @@ const Diagram = (() => {
     green: (s) => s(["#FFFFFF", "#8FD39A", "#FFFFFF"]),
     walk: () => '<circle cx="30" cy="20" r="15" fill="none" stroke="#4A5058" stroke-dasharray="3 2"/><circle cx="22" cy="15" r="3" fill="#9C93EE"/><circle cx="38" cy="25" r="3" fill="#E86F5C"/><circle cx="33" cy="12" r="3" fill="#4C9A72"/><circle cx="30" cy="20" r="2" fill="#4A5058"/>',
     shade: () => '<rect width="60" height="40" fill="#fff"/><rect x="10" y="10" width="12" height="12" rx="1.5" fill="#E4E4E1"/><path d="M22 10l10 6v12l-10-6z" fill="#9AA1AB"/><rect x="34" y="16" width="10" height="10" rx="1.5" fill="#E4E4E1"/><path d="M44 16l8 5v9l-8-4z" fill="#9AA1AB"/><path d="M8 34h44" stroke="#F2994A" stroke-width="2" stroke-dasharray="3 2"/>',
+    wind: () => '<rect width="60" height="40" fill="#fff"/><rect x="24" y="12" width="12" height="16" rx="1.5" fill="#E4E4E1"/><path d="M4 9C16 9 18 8 24 10" stroke="#5EC962" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M4 20C14 20 18 20 22 20" stroke="#3B528B" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M4 32C18 32 26 33 56 33" stroke="#FDE725" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M36 8C44 7 50 8 56 9" stroke="#21918C" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M37 21c4 0 6-2 8-1" stroke="#46337E" stroke-width="2" fill="none" stroke-linecap="round"/>',
+    sunhours: () => '<rect width="60" height="40" fill="#DD7A16"/><rect x="0" y="0" width="60" height="16" fill="#EFA43A"/><rect x="10" y="10" width="12" height="12" rx="1.5" fill="#fff"/><path d="M22 10h6v18H10v-6h12z" fill="#4A5C77"/><rect x="36" y="18" width="12" height="12" rx="1.5" fill="#fff"/><path d="M48 18h4v16H36v-4h12z" fill="#8E9EB5"/>',
     population: () => `<rect width="60" height="40" fill="#fff"/>${squares(["#E8893F", "#E4E4E1", "#E8893F", "#E8893F", "#E4E4E1", "#E8893F"])}<text x="30" y="27" text-anchor="middle" font-size="15" font-weight="700" fill="#16181B" font-family="Inter, Arial, sans-serif">3,456</text>`,
   };
   const squares = (c) => Array.from({ length: 12 }, (_, i) => `<rect x="${4 + (i % 4) * 14}" y="${4 + Math.floor(i / 4) * 12}" width="10" height="8" rx="1.5" fill="${c[i % c.length]}"/>`).join("");
@@ -561,6 +615,16 @@ const Diagram = (() => {
     chips($("d-view"), VIEWS, st.view, (k) => { st.view = k; update(); fit(); });
     chips($("d-angle"), { 40: { label: "Low angle" }, 55: { label: "Medium" }, 68: { label: "High angle" } }, String(st.angle), (k) => { st.angle = Number(k); if (st.view === "plan") st.view = "ne"; update(); fit(); });
     $("d-angle").hidden = st.view === "plan";
+    const climate = CLIMATE_THEMES.includes(st.theme) && hasClimate();
+    $("d-climate").hidden = !climate;
+    if (climate) {
+      const cs = ClimateUI.state, MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+      const months = {}; for (const mm of [3, 6, 9, 12, cs.month].sort((x, y) => x - y)) months[mm] = { label: `21 ${MON[mm - 1]}` + (mm === 6 ? " · summer" : mm === 12 ? " · winter" : "") };
+      chips($("d-month"), months, String(cs.month), (k) => { ClimateUI.setTime(Number(k), null); update(); });
+      const hours = {}; for (const hh of [9, 12, 15, 18, Math.round(cs.hour)].sort((x, y) => x - y)) hours[hh] = { label: ClimateUI.clock(hh) };
+      chips($("d-hour"), hours, String(Math.round(cs.hour)), (k) => { ClimateUI.setTime(null, Number(k)); update(); });
+      $("d-hour").hidden = st.theme === "sunhours";
+    }
     chips($("d-page"), PAGES, st.page, (k) => { st.page = k; update(); fit(); });
     chips($("d-style"), STYLES, st.style, (k) => { st.style = k; update(); });
     toggles($("d-cats"), categories().map(([k, label, colour]) => [k, label, colour]), st.cats, (k) => { st.cats[k] = !st.cats[k]; update(); });
@@ -587,6 +651,13 @@ const Diagram = (() => {
     svg.innerHTML = pageOverlay(W, H, ctx.map.getBearing(), ctx.map.getPitch() < 1 ? mPerPx * (f.w / W) : 0);
   }
 
+  // The wind simulation or the sun-hours picture finished a step: refresh the numbers and the page.
+  let climateFrame = null;
+  function climateChanged() {
+    if (!open || climateFrame) return;
+    climateFrame = requestAnimationFrame(() => { climateFrame = null; renderNums(); drawFrame(); });
+  }
+
   function update() {
     if (!open) return;
     if (st.view === "plan") st.show.scale = st.show.scale; // kept, shown only in plan
@@ -603,6 +674,8 @@ const Diagram = (() => {
     const m = ctx.map;
     before = { center: m.getCenter(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() };
     ctx.clearFocus(); // an Ask answer's highlight would fight the theme's colours
+    wasClimate = hasClimate() && ClimateUI.isOpen();
+    if (wasClimate) ClimateUI.hide();
     st.title = title || "";
     $("d-title").value = st.title;
     $("d-subtitle").value = "";
@@ -619,6 +692,7 @@ const Diagram = (() => {
     $("diagram-ui").hidden = true;
     restore();
     if (before) ctx.map.easeTo({ ...before, duration: ctx.reduce ? 0 : 900 });
+    if (wasClimate) ClimateUI.show();
   }
 
   function init(c) {

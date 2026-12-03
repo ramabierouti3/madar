@@ -44,6 +44,9 @@ const Units = (() => {
     return { metres: ft / FT, label: `${fmt(ft)} ft` };
   }
 
+  /** Wind speed: m/s (metric) or mph (imperial). */
+  const speed = (ms, dp = 1) => (imp() ? `${fmt(ms * 2.23694, dp)} mph` : `${fmt(ms, dp)} m/s`);
+
   function set(change) {
     Object.assign(st, change);
     try { localStorage.setItem("madar-units", JSON.stringify(st)); } catch (e) { /* fine */ }
@@ -51,6 +54,6 @@ const Units = (() => {
   }
   const onChange = (f) => listeners.push(f);
 
-  return { st, set, onChange, len, height, heightUnit, area, areaValue, areaUnit, land, landValue, landUnit, landWord, perLand, temp, tempValue, tempFull, nice, FT, MI, ACRE, SQFT };
+  return { st, set, onChange, len, height, heightUnit, area, areaValue, areaUnit, land, landValue, landUnit, landWord, perLand, temp, tempValue, tempFull, speed, nice, FT, MI, ACRE, SQFT };
 })();
 if (typeof module !== "undefined") module.exports = Units;
