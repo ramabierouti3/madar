@@ -268,6 +268,18 @@
     pg.fillStyle = "#ffffff"; pg.beginPath(); pg.roundRect(2, 2, 44, 34, 17); pg.fill();
     map.addImage("pill", pg.getImageData(0, 0, 48, 40), { pixelRatio: 2, stretchX: [[20, 28]], stretchY: [[18, 20]], content: [16, 8, 32, 30] });
 
+    // Saved measurements: each shape keeps its own colour and a "A · 1,234 m²" label.
+    map.addSource("measure-saved", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    const vis = tool === "measure" ? "visible" : "none";
+    map.addLayer({ id: "msaved-fill", type: "fill", source: "measure-saved", layout: { visibility: vis }, filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "c"], "fill-opacity": 0.18 } });
+    map.addLayer({ id: "msaved-line", type: "line", source: "measure-saved", layout: { visibility: vis, "line-cap": "round", "line-join": "round" }, filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": ["get", "c"], "line-width": 2.6 } });
+    map.addLayer({ id: "msaved-labels", type: "symbol", source: "measure-saved", filter: ["has", "label"], layout: {
+      visibility: vis, "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-size": 12.5,
+      "icon-image": "pill", "icon-text-fit": "both", "icon-text-fit-padding": [3, 8, 3, 8],
+      "text-allow-overlap": true, "icon-allow-overlap": true, "text-ignore-placement": true, "icon-ignore-placement": true,
+    }, paint: { "text-color": ["get", "c"] } });
+    drawSaved();
+
     map.addLayer({ id: "measure-fill", type: "fill", source: "measure", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#F2C94C", "fill-opacity": 0.22 } });
     map.addLayer({ id: "measure-line", type: "line", source: "measure", filter: ["all", ["==", ["geometry-type"], "LineString"], ["!", ["has", "live"]]], layout: { "line-cap": "round" }, paint: { "line-color": "#16181B", "line-width": 2.4 } });
     map.addLayer({ id: "measure-live", type: "line", source: "measure", filter: ["all", ["==", ["geometry-type"], "LineString"], ["has", "live"]], paint: { "line-color": "#16181B", "line-width": 2, "line-dasharray": [1.5, 1.5], "line-opacity": 0.7 } });
@@ -450,7 +462,7 @@
   // Drawn by the map itself (lines, points and text), so the labels stay sharp and move exactly with the map.
   // While measuring, a live segment follows the mouse; it snaps to building corners (hold Shift to switch off)
   // and to the first point, which closes the shape into an area.
-  const MEASURE_HINT = "Click points to measure · snaps to building corners (Shift = free) · click the first point to close an area";
+  const MEASURE_HINT = "Click to measure · snaps to corners (Shift = free) · click the first point to close";
   let mPts = [], mClosed = false, mHover = null, mSnap = null, mFrame = null;
   const lenText = (m) => (m < 100 ? `${fmt(m, 1)} m` : m < 10000 ? `${fmt(m)} m` : `${fmt(m / 1000, 2)} km`);
   const metres = (a, b) => { const p = D.toM(a), q = D.toM(b); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
@@ -512,14 +524,116 @@
       text = `Length ${lenText(sum)} · ${fmt(sum / Madar.WALK, 1)} min walk`;
     }
     $("measure-text").textContent = text;
+    $("measure-save").hidden = !canSave();
   }
 
   function clearMeasure() {
     mPts = []; mClosed = false; mHover = null; mSnap = null;
     if (map.getSource("measure")) map.getSource("measure").setData({ type: "FeatureCollection", features: [] });
     $("measure-text").textContent = MEASURE_HINT;
+    $("measure-save").hidden = true;
   }
   $("measure-clear").addEventListener("click", clearMeasure);
+
+  // --- Saved measurements ------------------------------------------------------------------------------------------
+  // "Save" keeps the finished shape (an area, or a line of 2+ points) on the map in its own colour and lists it
+  // under the measure bar, so several can be compared. Kept in this browser between visits.
+  const SAVE_COLOURS = ["#2F6FED", "#C2409A", "#12A39A", "#E07B00", "#6B4FD8", "#3E8E3E", "#16181B", "#B5452B"];
+  const SAVE_KEY = "madar.measures.v1";
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "[]").filter((m) => m && Array.isArray(m.pts)); } catch (e) { saved = []; }
+  const keepSaved = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(saved)); } catch (e) { /* private window: keep in memory only */ } };
+  const canSave = () => mClosed || mPts.length >= 2;
+  const nextLetter = () => { for (let i = 0; ; i++) { const n = i < 26 ? String.fromCharCode(65 + i) : `M${i + 1}`; if (!saved.some((m) => m.name === n)) return n; } };
+  const nextColour = () => SAVE_COLOURS.find((c) => !saved.some((m) => m.c === c)) || SAVE_COLOURS[saved.length % SAVE_COLOURS.length];
+
+  function shapeNumbers(m) {
+    const ring = m.closed ? [...m.pts, m.pts[0]] : m.pts;
+    let length = 0;
+    for (let i = 1; i < ring.length; i++) length += metres(ring[i - 1], ring[i]);
+    return { length, area: m.closed ? Madar.polygonArea(m.pts.map(D.toM)) : 0 };
+  }
+
+  function saveMeasure() {
+    if (!canSave()) return;
+    saved.push({ name: nextLetter(), c: nextColour(), closed: mClosed, pts: mPts.slice() });
+    keepSaved();
+    clearMeasure();
+    drawSaved();
+  }
+  $("measure-save").addEventListener("click", saveMeasure);
+
+  function drawSaved() {
+    const F = (geometry, properties) => ({ type: "Feature", properties, geometry });
+    const features = [];
+    for (const m of saved) {
+      const n = shapeNumbers(m);
+      const ring = m.closed ? [...m.pts, m.pts[0]] : m.pts;
+      features.push(F({ type: "LineString", coordinates: ring }, { c: m.c }));
+      let at;
+      if (m.closed) {
+        features.push(F({ type: "Polygon", coordinates: [ring] }, { c: m.c }));
+        at = [m.pts.reduce((a, p) => a + p[0], 0) / m.pts.length, m.pts.reduce((a, p) => a + p[1], 0) / m.pts.length];
+      } else at = m.pts[Math.floor((m.pts.length - 1) / 2)].map((v, k) => (v + m.pts[Math.ceil((m.pts.length - 1) / 2)][k]) / 2);
+      features.push(F({ type: "Point", coordinates: at }, { c: m.c, label: `${m.name} · ${m.closed ? `${fmt(n.area)} m²` : lenText(n.length)}` }));
+    }
+    if (map.getSource("measure-saved")) map.getSource("measure-saved").setData({ type: "FeatureCollection", features });
+    renderSavedList();
+  }
+
+  function renderSavedList() {
+    const box = $("measure-list");
+    box.hidden = tool !== "measure" || !saved.length;
+    if (box.hidden) return;
+    const ref = saved.find((m) => m.closed), refN = ref && shapeNumbers(ref);
+    const refLine = saved.find((m) => !m.closed), refL = refLine && shapeNumbers(refLine);
+    const rows = saved.map((m, i) => {
+      const n = shapeNumbers(m);
+      let cmp = "";
+      if (m.closed && ref && ref !== m && refN.area > 0) cmp = `${fmt(n.area / refN.area, 2)}× ${esc(ref.name)}`;
+      if (!m.closed && refLine && refLine !== m && refL.length > 0) cmp = `${fmt(n.length / refL.length, 2)}× ${esc(refLine.name)}`;
+      const main = m.closed ? `${fmt(n.area)} m² <small>${fmt(n.area / 10000, 2)} ha</small>` : lenText(n.length);
+      const sub = m.closed ? `perimeter ${lenText(n.length)}` : `${fmt(n.length / Madar.WALK, 1)} min walk`;
+      return `<li data-i="${i}">
+        <span class="sw" style="background:${m.c}"></span>
+        <input class="nm" value="${esc(m.name)}" maxlength="24" aria-label="Name" spellcheck="false" />
+        <span class="val"><b>${main}</b><span>${sub}</span></span>
+        <span class="cmp">${cmp}</span>
+        <button type="button" class="go" title="Zoom to it" aria-label="Zoom to ${esc(m.name)}"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <button type="button" class="del" title="Delete" aria-label="Delete ${esc(m.name)}">×</button>
+      </li>`;
+    }).join("");
+    box.innerHTML = `<div class="mh"><b>Saved measurements</b><span>${saved.length}</span></div><ul>${rows}</ul>
+      <div class="mf"><button type="button" class="btn" id="msaved-copy">Copy table</button><button type="button" class="btn" id="msaved-clear">Delete all</button></div>`;
+  }
+  const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+  $("measure-list").addEventListener("click", (e) => {
+    const li = e.target.closest("li"), i = li ? +li.dataset.i : -1;
+    if (e.target.closest(".del")) { saved.splice(i, 1); keepSaved(); drawSaved(); return; }
+    if (e.target.closest(".go")) {
+      const b = new maplibregl.LngLatBounds();
+      saved[i].pts.forEach((p) => b.extend(p));
+      map.fitBounds(b, { padding: 160, maxZoom: 18, duration: reduce ? 0 : 700 });
+      return;
+    }
+    if (e.target.id === "msaved-clear") { saved = []; keepSaved(); drawSaved(); return; }
+    if (e.target.id === "msaved-copy") {
+      const lines = ["Name\tType\tArea (m²)\tArea (ha)\tPerimeter / length (m)"];
+      for (const m of saved) {
+        const n = shapeNumbers(m);
+        lines.push([m.name, m.closed ? "Area" : "Line", m.closed ? Math.round(n.area) : "", m.closed ? (n.area / 10000).toFixed(2) : "", Math.round(n.length)].join("\t"));
+      }
+      navigator.clipboard.writeText(lines.join("\n")).then(() => toast("Copied. Paste it into Excel or your report."), () => toast("Couldn't copy."));
+    }
+  });
+  $("measure-list").addEventListener("change", (e) => {
+    if (!e.target.classList.contains("nm")) return;
+    const m = saved[+e.target.closest("li").dataset.i];
+    m.name = e.target.value.trim() || m.name;
+    keepSaved(); drawSaved();
+  });
+  $("measure-list").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.classList.contains("nm")) e.target.blur(); e.stopPropagation(); });
 
   map.on("mousemove", (e) => {
     if (tool !== "measure") return;
@@ -536,6 +650,8 @@
     $("measure-pill").hidden = t !== "measure";
     map.getCanvas().style.cursor = t === "measure" ? "crosshair" : "";
     if (t === "measure") map.doubleClickZoom.disable(); else { map.doubleClickZoom.enable(); clearMeasure(); }
+    for (const id of ["msaved-fill", "msaved-line", "msaved-labels"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", t === "measure" ? "visible" : "none");
+    renderSavedList();
   }
   document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
 
@@ -693,6 +809,7 @@
   document.addEventListener("keydown", (e) => {
     const typing = /INPUT|TEXTAREA/.test(document.activeElement.tagName);
     if (e.key === "/" && !typing) { e.preventDefault(); $("ask-input").focus(); }
+    if (e.key === "Enter" && !typing && tool === "measure" && canSave()) saveMeasure();
     if (e.key === "Escape" && tool === "measure") { if (mPts.length) clearMeasure(); else setTool("walk"); }
     if (e.key === "Escape" && !$("export-menu").hidden) toggleMenu(false);
   });
