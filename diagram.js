@@ -282,7 +282,52 @@ const Diagram = (() => {
     const { map, D, Madar } = ctx, S = STYLES[st.style], f = frameRect(), k = W / f.w;
     const a = ctx.area(), c = a.centre, r = ctx.radius();
     const P = (ll) => { const p = map.project(ll); return [((p.x - f.x) * k), ((p.y - f.y) * k)]; };
-    const d = (lls, close = true) => "M" + lls.map((ll) => P(ll).map((v) => v.toFixed(2)).join(",")).join("L") + (close ? "Z" : "");
+    // Shapes are cut to the page here (no clipping mask: Illustrator warns about masks and keeps hidden parts).
+    const fx = (v) => v.toFixed(2);
+    const clipPoly = (pts) => {
+      const edges = [[(p) => p[0] >= 0, (a, b) => [0, a[1] + ((b[1] - a[1]) * (0 - a[0])) / (b[0] - a[0])]],
+        [(p) => p[0] <= W, (a, b) => [W, a[1] + ((b[1] - a[1]) * (W - a[0])) / (b[0] - a[0])]],
+        [(p) => p[1] >= 0, (a, b) => [a[0] + ((b[0] - a[0]) * (0 - a[1])) / (b[1] - a[1]), 0]],
+        [(p) => p[1] <= H, (a, b) => [a[0] + ((b[0] - a[0]) * (H - a[1])) / (b[1] - a[1]), H]]];
+      let out = pts;
+      for (const [isIn, cut] of edges) {
+        const input = out; out = [];
+        for (let i = 0; i < input.length; i++) {
+          const a = input[(i - 1 + input.length) % input.length], b = input[i];
+          if (isIn(b)) { if (!isIn(a)) out.push(cut(a, b)); out.push(b); } else if (isIn(a)) out.push(cut(a, b));
+        }
+        if (!out.length) break;
+      }
+      return out;
+    };
+    const clipSeg = (a, b) => { // Liang–Barsky: the part of segment a→b on the page, or null
+      let t0 = 0, t1 = 1;
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      for (const [p, q] of [[-dx, a[0]], [dx, W - a[0]], [-dy, a[1]], [dy, H - a[1]]]) {
+        if (p === 0) { if (q < 0) return null; continue; }
+        const t = q / p;
+        if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; } else { if (t < t0) return null; if (t < t1) t1 = t; }
+      }
+      return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
+    };
+    const d = (lls, close = true) => {
+      const pts = lls.map(P);
+      if (close) {
+        const c2 = clipPoly(pts);
+        return c2.length >= 3 ? "M" + c2.map((p) => `${fx(p[0])},${fx(p[1])}`).join("L") + "Z" : "";
+      }
+      let s = "", last = null;
+      for (let i = 1; i < pts.length; i++) {
+        const seg = clipSeg(pts[i - 1], pts[i]);
+        if (!seg) { last = null; continue; }
+        const [p, q] = seg;
+        if (!last || Math.abs(last[0] - p[0]) > 1e-6 || Math.abs(last[1] - p[1]) > 1e-6) s += `M${fx(p[0])},${fx(p[1])}`;
+        s += `L${fx(q[0])},${fx(q[1])}`;
+        last = q;
+      }
+      return s;
+    };
+    const onPage = (x, y, pad = 0) => x >= -pad && x <= W + pad && y >= -pad && y <= H + pad;
     // What is visible: the frame's corners on the ground, in local metres (+ a margin).
     const corners = [[f.x, f.y], [f.x + f.w, f.y], [f.x, f.y + f.h], [f.x + f.w, f.y + f.h]].map(([x, y]) => { const ll = map.unproject([x, y]); return D.toM([ll.lng, ll.lat]); });
     const xs = corners.map((p) => p[0]), ys = corners.map((p) => p[1]);
@@ -291,9 +336,12 @@ const Diagram = (() => {
     const mPerPx = (40075016.686 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
     const mm = (metres) => (metres / mPerPx) * k;
     const groups = [];
-    const group = (id, attrs, items) => { if (items.length) groups.push(`<g id="${esc(id)}" ${attrs}>${items.join("")}</g>`); };
+    const group = (id, attrs, items) => {
+      items = items.filter((s) => !/ d=""/.test(s)); // shapes entirely off the page
+      if (items.length) groups.push(`<g id="${esc(id)}" ${attrs}>${items.join("")}</g>`);
+    };
 
-    groups.push(`<rect id="Background" width="${W}" height="${H}" fill="${S.bg}"/>`);
+    groups.push(`<g id="Background"><rect width="${W}" height="${H}" fill="${S.bg}"/></g>`);
     // Water from the basemap tiles currently loaded.
     const water = [];
     for (const feat of map.querySourceFeatures("openmaptiles", { sourceLayer: "water" })) {
@@ -343,13 +391,13 @@ const Diagram = (() => {
     if (st.theme === "population") {
       const cell = mm(100);
       const ramp = (v) => (v > 150 ? "#9F2A12" : v > 80 ? "#D9542B" : v > 40 ? "#F2994A" : v > 15 ? "#FFE3A3" : "#FFF3D6");
-      const cells = D.pop.filter((p) => inBox([p.m])).map((p) => { const [x, y] = P(D.toLL(p.m)); return `<rect x="${(x - cell / 2).toFixed(2)}" y="${(y - cell / 2).toFixed(2)}" width="${cell.toFixed(2)}" height="${cell.toFixed(2)}" fill="${ramp(p.v)}"/>`; });
+      const cells = D.pop.filter((p) => inBox([p.m])).map((p) => { const [x, y] = P(D.toLL(p.m)); if (!onPage(x, y, -cell / 2)) return ' d=""'; return `<rect x="${(x - cell / 2).toFixed(2)}" y="${(y - cell / 2).toFixed(2)}" width="${cell.toFixed(2)}" height="${cell.toFixed(2)}" fill="${ramp(p.v)}"/>`; });
       group("Population (100 m cells)", `opacity="0.7"`, cells);
     }
     if (st.theme === "walk") {
       for (const g of PLACE_GROUPS) {
         if (!st.cats[g]) continue;
-        const list = a.places.filter((p) => p.group === g).map((p) => { const [x, y] = P(p.ll); return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(1.3 * Math.min(W, H) / 297).toFixed(2)}"/>`; });
+        const list = a.places.filter((p) => p.group === g).map((p) => { const [x, y] = P(p.ll); if (!onPage(x, y)) return ' d=""'; return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${(1.3 * Math.min(W, H) / 297).toFixed(2)}"/>`; });
         group(`Places – ${Madar.GROUPS[g].label}`, `fill="${ctx.ICON[g]}" stroke="#fff" stroke-width="0.3"`, list);
       }
     }
@@ -363,9 +411,10 @@ const Diagram = (() => {
     const { W, H } = pageSize();
     const v = vectorMap(W, H);
     const font = forPdf ? "Helvetica" : "Inter, 'Helvetica Neue', Arial, sans-serif";
+    // Every category is a top-level group: Illustrator makes each one a layer (inside "Layer 1";
+    // the helper script in extras/ lifts them to the top level).
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">` +
-      `<defs><clipPath id="page"><rect width="${W}" height="${H}"/></clipPath></defs>` +
-      `<g id="Map" clip-path="url(#page)">${v.svg}</g><g id="Page">${pageOverlay(W, H, ctx.map.getBearing(), v.mPerUnit, font)}</g></svg>`;
+      v.svg + pageOverlay(W, H, ctx.map.getBearing(), v.mPerUnit, font) + `</svg>`;
   }
 
   // --- Exports -------------------------------------------------------------------------------------------
