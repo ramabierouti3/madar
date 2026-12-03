@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Inter+Tight:wght@200;300&display=swap" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css" />
-  <link rel="stylesheet" href="explorer.css?v=202612031530" />
+  <link rel="stylesheet" href="explorer.css?v=202612031800" />
 </head>
 <body>
   <div id="map" aria-label="Map of Abu Dhabi"></div>
@@ -38,6 +38,16 @@
       <button type="button" data-tool="measure" title="Click points to measure; double-click to finish">Measure</button>
     </div>
     <div class="spacer"></div>
+    <div class="panel seg units-wrap">
+      <button type="button" id="units" aria-haspopup="true" aria-expanded="false" title="Units: metric or imperial, °C or °F">m · °C</button>
+      <div class="menu panel units-menu" id="units-menu" hidden>
+        <div class="u-lab">Distances and areas</div>
+        <div class="u-seg"><button type="button" data-u="sys" data-v="metric">Metric<small>m · km · m² · ha</small></button><button type="button" data-u="sys" data-v="imperial">Imperial<small>ft · mi · ft² · acres</small></button></div>
+        <div class="u-lab">Temperature</div>
+        <div class="u-seg"><button type="button" data-u="temp" data-v="C">°C<small>Celsius</small></button><button type="button" data-u="temp" data-v="F">°F<small>Fahrenheit</small></button></div>
+        <p class="u-note">Exports (DXF, 3dm, CSV) stay in metres.</p>
+      </div>
+    </div>
     <div class="panel seg">
       <button type="button" id="diagram" title="Save this view as a PNG with title, legend and sources">Diagram</button>
       <div class="menu-wrap">
@@ -127,6 +137,7 @@
       <div class="h">Streets in shade <i id="cl-when"></i></div>
       <div class="cl-big" id="cl-shade">–</div>
       <p class="cl-note" id="cl-shade-sub"></p>
+      <div class="cl-key" id="cl-shade-key"></div>
       <div class="cl-seg" id="cl-mode"><button type="button" data-day="0" class="on">At this time</button><button type="button" data-day="1">Whole day</button></div>
     </section>
     <section class="panel card">
@@ -216,15 +227,16 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
-  <script src="data/abudhabi.js?v=202612031530"></script>
-  <script src="geo.js?v=202612031530"></script>
-  <script src="save.js?v=202612031530"></script>
-  <script src="export3dm.js?v=202612031530"></script>
-  <script src="data/climate.js?v=202612031530"></script>
-  <script src="climate.js?v=202612031530"></script>
-  <script src="climate-ui.js?v=202612031530"></script>
-  <script src="diagram.js?v=202612031530"></script>
-  <script src="mobile.js?v=202612031530"></script>
-  <script src="app.js?v=202612031530"></script>
+  <script src="data/abudhabi.js?v=202612031800"></script>
+  <script src="units.js?v=202612031800"></script>
+  <script src="geo.js?v=202612031800"></script>
+  <script src="save.js?v=202612031800"></script>
+  <script src="export3dm.js?v=202612031800"></script>
+  <script src="data/climate.js?v=202612031800"></script>
+  <script src="climate.js?v=202612031800"></script>
+  <script src="climate-ui.js?v=202612031800"></script>
+  <script src="diagram.js?v=202612031800"></script>
+  <script src="mobile.js?v=202612031800"></script>
+  <script src="app.js?v=202612031800"></script>
 </body>
 </html>

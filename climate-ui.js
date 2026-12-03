@@ -63,7 +63,11 @@ const ClimateUI = (() => {
     const LL = (pts) => pts.map(D.toLL);
     const showShadows = open && !st.day;
     map.getSource("cl-shadows").setData(showShadows && shadow ? { type: "FeatureCollection", features: shadow.pieces.map((p) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [LL(p.concat([p[0]]))] } })) } : empty);
-    map.getSource("cl-day").setData(open && st.day && day ? { type: "FeatureCollection", features: streets.points.map((p, i) => ({ type: "Feature", properties: { s: day.share[i] }, geometry: { type: "Point", coordinates: D.toLL(p) } })) } : empty);
+    // Streets coloured by shade: over the whole day (share of hours), or at this time (in shade or in the sun).
+    let shareOf = null;
+    if (open && st.day && day) shareOf = (p, i) => day.share[i];
+    else if (open && !st.day && shadow && shadow.sun.up) shareOf = (p) => (Climate.shaded(shadow.index, p[0], p[1]) ? 1 : 0);
+    map.getSource("cl-day").setData(shareOf ? { type: "FeatureCollection", features: streets.points.map((p, i) => ({ type: "Feature", properties: { s: shareOf(p, i) }, geometry: { type: "Point", coordinates: D.toLL(p) } })) } : empty);
     const f = [];
     if (open && routes) {
       if (routes.shortest) f.push({ type: "Feature", properties: { k: "short" }, geometry: { type: "LineString", coordinates: LL(routes.shortest.line) } });
@@ -85,17 +89,20 @@ const ClimateUI = (() => {
       $("cl-shade").textContent = s.up ? `${fmt(shadow.share * 100)}%` : "–";
       $("cl-shade-sub").textContent = s.up ? `of streets and paths in the circle · sun ${fmt(s.altitude)}° high, from the ${Climate.compass(s.azimuth)}` : "The sun is down at this hour";
     }
+    $("cl-shade-key").innerHTML = st.day
+      ? `<span style="--c:${SUNNY}">sunny all day</span><span style="--c:#F7C873">some shade</span><span style="--c:#9DD0C1">mostly shaded</span><span style="--c:${SHADE}">shaded all day</span>`
+      : s.up ? `<span style="--c:${SHADE}">street in shade</span><span style="--c:${SUNNY}">street in the sun</span><span style="--c:#6F7783">building shadow</span>` : "";
     $("cl-when").textContent = st.day ? `21 ${MONTHS[m]} · all day` : `21 ${MONTHS[m]} · ${clock(st.hour)}`;
     document.querySelectorAll("#cl-mode button").forEach((b) => b.classList.toggle("on", (b.dataset.day === "1") === st.day));
 
     // Feels like.
     const uSun = W.sun[m][hr], uShade = W.shade[m][hr], sunny = s.up && W.radiation[m][hr] > 20;
     const a = Climate.stress(sunny ? uSun : uShade), b = Climate.stress(uShade);
-    $("cl-air").textContent = `${fmt(W.temp[m][hr], 1)}°C air · ${W.rh[m][hr]}% humidity`;
-    $("cl-sun-v").textContent = `${fmt(sunny ? uSun : uShade)}°`;
+    $("cl-air").textContent = `${Units.tempFull(W.temp[m][hr], 1)} air · ${W.rh[m][hr]}% humidity`;
+    $("cl-sun-v").textContent = Units.temp(sunny ? uSun : uShade);
     $("cl-sun-l").textContent = sunny ? a.label : `${a.label} (no direct sun)`;
     $("cl-sun").style.background = a.colour + "26";
-    $("cl-shade-v").textContent = `${fmt(uShade)}°`;
+    $("cl-shade-v").textContent = Units.temp(uShade);
     $("cl-shade-l").textContent = b.label;
     $("cl-shadebox").style.background = b.colour + "26";
 
@@ -107,9 +114,9 @@ const ClimateUI = (() => {
     else {
       const c = routes.coolest, sh = routes.shortest, extra = c.length - sh.length;
       box.innerHTML = `<p class="cl-dest">${esc(routes.dest.place.name || "Unnamed " + Madar.GROUPS[st.dest].one)}</p>
-        <div class="cl-rrow"><span class="cl-line cool"></span><b>Coolest</b><span>${fmt(c.length)} m · ${fmt(c.minutes, 0)} min</span><em>${fmt(c.shade * 100)}% shade</em></div>
-        <div class="cl-rrow"><span class="cl-line short"></span><b>Shortest</b><span>${fmt(sh.length)} m · ${fmt(sh.minutes, 0)} min</span><em>${fmt(sh.shade * 100)}% shade</em></div>
-        <p class="cl-note">${c.shade - sh.shade > 0.015 ? (extra > 3 ? `${fmt(extra)} m longer for ${fmt((c.shade - sh.shade) * 100)} points more shade.` : `Same length, ${fmt((c.shade - sh.shade) * 100)} points more shade.`) : "The shortest route is already the shadiest."} Along mapped streets and paths.</p>`;
+        <div class="cl-rrow"><span class="cl-line cool"></span><b>Coolest</b><span>${Units.len(c.length)} · ${fmt(c.minutes, 0)} min</span><em>${fmt(c.shade * 100)}% shade</em></div>
+        <div class="cl-rrow"><span class="cl-line short"></span><b>Shortest</b><span>${Units.len(sh.length)} · ${fmt(sh.minutes, 0)} min</span><em>${fmt(sh.shade * 100)}% shade</em></div>
+        <p class="cl-note">${c.shade - sh.shade > 0.015 ? (extra > 3 ? `${Units.len(extra)} longer for ${fmt((c.shade - sh.shade) * 100)} points more shade.` : `Same length, ${fmt((c.shade - sh.shade) * 100)} points more shade.`) : "The shortest route is already the shadiest."} Along mapped streets and paths.</p>`;
     }
 
     // Heat calendar: highlight the chosen cell.
@@ -130,9 +137,7 @@ const ClimateUI = (() => {
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   function buildStatic() {
-    // Heat-stress calendar (sun), 6 am – 7 pm.
-    $("cl-heat").innerHTML = W.sun.map((row, m) => row.slice(6, 20).map((u, i) =>
-      `<i data-m="${m}" data-h="${i + 6}" style="background:${Climate.stress(u).colour}" title="${MONTHS[m]} ${clock(i + 6)}: feels like ${fmt(u)}° in the sun"></i>`).join("")).join("");
+    buildHeat();
     $("cl-heat").addEventListener("click", (e) => {
       const c = e.target.closest("i");
       if (!c) return;
@@ -142,6 +147,11 @@ const ClimateUI = (() => {
     $("cl-heat-months").innerHTML = MONTHS.map((x) => `<span>${x[0]}</span>`).join("");
     drawRose();
     $("tl-months").innerHTML = MONTHS.map((x, i) => `<button type="button" data-m="${i + 1}">${x}</button>`).join("");
+  }
+  /** Heat-stress calendar (sun), 6 am – 7 pm; rebuilt when °C / °F changes (the hover titles). */
+  function buildHeat() {
+    $("cl-heat").innerHTML = W.sun.map((row, m) => row.slice(6, 20).map((u, i) =>
+      `<i data-m="${m}" data-h="${i + 6}" style="background:${Climate.stress(u).colour}" title="${MONTHS[m]} ${clock(i + 6)}: feels like ${Units.tempFull(u)} in the sun"></i>`).join("")).join("");
   }
   function drawRose() {
     const r = st.season === "summer" ? W.roseSummer : st.season === "winter" ? W.roseWinter : W.rose;
@@ -223,6 +233,7 @@ const ClimateUI = (() => {
     $("tl-play").addEventListener("click", play);
     $("cl-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.day = b.dataset.day === "1"; update(); } });
     $("cl-dests").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.dest = b.dataset.g; update(); } });
+    Units.onChange(() => { buildHeat(); update(); });
     $("cl-season").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { st.season = b.dataset.s; drawRose(); remember(); } });
   }
 
