@@ -73,3 +73,48 @@ test("CSV: a header and one row per building", () => {
   const rows = Madar.toCsv(D, area).trim().split("\r\n");
   assert.equal(rows.length, area.count + 1);
 });
+
+// --- Climate (climate.js) ----------------------------------------------------------------------------------
+global.Madar = Madar;
+const Climate = require("../climate.js");
+
+test("sun: almost overhead at noon in June, low and to the south in December, down at night", () => {
+  const june = Climate.sun(6, 12.25), dec = Climate.sun(12, 12.25), night = Climate.sun(6, 23);
+  assert.ok(june.altitude > 85);
+  assert.ok(dec.altitude > 38 && dec.altitude < 45 && dec.azimuth > 160 && dec.azimuth < 200);
+  assert.equal(night.up, false);
+  const afternoon = Climate.sun(6, 15);
+  assert.ok(afternoon.azimuth > 250 && afternoon.azimuth < 300, "3 pm sun is in the west");
+});
+
+test("shadows fall away from the sun, with length = height ÷ tan(altitude)", () => {
+  const [dx, dy] = Climate.offset({ altitude: 45, azimuth: 270 }); // sun in the west, 45° up
+  assert.ok(Math.abs(dx - 1) < 1e-9 && Math.abs(dy) < 1e-9); // 1 m east per metre of height
+});
+
+test("shade share is between 0 and 1, and more shade at 9 am than at noon in June", () => {
+  const c = D.toM([54.372, 24.492]);
+  const s = Climate.streets(D, c, 500);
+  const share = (h) => Climate.shadeShare(s.points, Climate.shadows(D, c, 500, Climate.sun(6, h)).index);
+  const noon = share(12.25), nine = share(9);
+  assert.ok(noon >= 0 && noon <= 1 && nine >= 0 && nine <= 1);
+  assert.ok(nine > noon);
+});
+
+test("coolest route is at least as shady as the shortest, and never much longer", () => {
+  const c = D.toM([54.372, 24.492]);
+  const s = Climate.streets(D, c, 800);
+  const { index } = Climate.shadows(D, c, 800, Climate.sun(6, 15));
+  const school = Madar.nearest(D, "school", c);
+  const r = Climate.route(s.net, c, school.place.m, index);
+  assert.ok(r.shortest && r.coolest);
+  assert.ok(r.coolest.shade >= r.shortest.shade - 1e-9);
+  assert.ok(r.coolest.length <= r.shortest.length * 1.5 + 1e-6);
+  assert.ok(r.shortest.length >= Math.hypot(school.place.m[0] - c[0], school.place.m[1] - c[1]) - 60);
+});
+
+test("heat stress categories follow UTCI bands", () => {
+  assert.equal(Climate.stress(47).label, "Extreme heat stress");
+  assert.equal(Climate.stress(40).label, "Very strong heat stress");
+  assert.equal(Climate.stress(20).label, "No thermal stress");
+});

@@ -7,7 +7,8 @@ in a browser (needs internet for the map).
   green space and amenities within reach.
 - Ask questions in plain English ("Schools within 15 min", "Where are homes far from a clinic?").
 - Measure distances and areas; search districts and places.
-- Export the area as DXF, 3dm (Rhino), CSV or a diagram PNG.
+- Climate mode: shadows for any month and hour, streets in shade, feels-like in sun vs shade, the coolest walk to the nearest mosque/school/clinic/park, heat calendar and wind rose.
+- Export the area as DXF, 3dm (Rhino), CSV, or diagrams as PNG, SVG and PDF (a Save window lets you choose the folder in Chrome/Edge).
 
 ## Files
 
@@ -25,5 +26,5 @@ in a browser (needs internet for the map).
 
 Overture Maps Foundation (buildings, land use, roads, shops and services),
 © OpenStreetMap contributors (mosques, schools, clinics, parks, bus stops),
-WorldPop 2025 (population, CC BY 4.0). Basemap: OpenFreeMap.
+WorldPop 2025 (population, CC BY 4.0), Open-Meteo / ERA5 (weather, CC BY 4.0). Basemap: OpenFreeMap.
 Many building heights and some building uses are estimated; the app says which.

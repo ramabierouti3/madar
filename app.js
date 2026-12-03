@@ -200,7 +200,9 @@
   const lit = ["boolean", ["feature-state", "hl"], false];
   let grow = reduce ? 1 : 0;
 
+  let colourOverride = null; // Climate mode paints the buildings plain white so shadows read
   function buildingColour() {
+    if (colourOverride) return colourOverride;
     if (focus && focus.buildings) return ["case", lit, focus.colour || useColour, CLAY];
     if (focus && focus.quiet) return ["case", inside, "#FFFFFF", CLAY]; // let the answer's pins stand out
     if (state.layers.height) return ["case", inside, heightColour, CLAY];
@@ -281,10 +283,15 @@
     applyLayers();
     refresh(true);
     intro();
+    ClimateUI.init({
+      map, D, area: () => area, radius: () => radius,
+      clearFocus: () => { clearFocus(); $("answer").hidden = true; $("chips").hidden = false; },
+      paintBuildings: (expr) => { colourOverride = expr; applyLayers(); },
+    });
     Diagram.init({
       map, D, Madar, ICON, reduce, basemapIds, restyleBasemap, applyLayers, nearestDistrict, toast,
       area: () => area, radius: () => radius,
-      fileBase: () => fileBase(), download: (...a) => download(...a),
+      fileBase: () => fileBase(), download: (...a) => download(...a), save: (name, make) => Save.file(name, make),
       circleFeature: () => circleData(),
       hideMarkers: (hidden) => { for (const m of [centreMarker, ringLabel]) if (m) m.getElement().style.visibility = hidden ? "hidden" : ""; },
       clearFocus: () => { clearFocus(); $("answer").hidden = true; $("chips").hidden = false; },
@@ -363,7 +370,8 @@
     if (map.getLayer("bld")) paintInside(area);
     const now = performance.now();
     if (!light || now - lastPanels > 120) { lastPanels = now; renderPanels(area); }
-    if (full && !light && window.Diagram) Diagram.refresh();
+    if (full && !light && typeof Diagram !== "undefined") Diagram.refresh();
+    if (full && !light && typeof ClimateUI !== "undefined") ClimateUI.refresh();
   }
 
   /**
@@ -694,14 +702,8 @@
     const district = nearestDistrict(area.centre) || "Abu Dhabi";
     return `Madar ${district} ${state.minutes}min ${new Date().toISOString().slice(0, 10)}`.replace(/[\\/:*?"<>|']/g, "");
   };
-  function download(name, data, type) {
-    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
-    const a = el("a", { href: url, download: name });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  }
+  /** All exports go through Save.file (a "Save as" window where the browser has one). */
+  function download(name, data) { return Save.file(name, () => data); }
   function toggleMenu(open) {
     $("export-menu").hidden = !open;
     $("export").setAttribute("aria-expanded", String(open));
@@ -712,21 +714,18 @@
     toggleMenu(false);
     const full = Madar.catchment(D, area.centre, radius, { green: true });
     const kind = b.dataset.export;
-    if (kind === "dxf") {
-      download(`${fileBase()}.dxf`, Madar.toDxf(D, full), "application/dxf");
-      toast(`DXF saved: ${fmt(full.count)} buildings extruded to their height, metres, circle centre at 0,0.`);
-    } else if (kind === "csv") {
-      download(`${fileBase()}.csv`, Madar.toCsv(D, full), "text/csv");
-      toast(`CSV saved: ${fmt(full.count)} buildings, one per row.`);
-    } else {
-      toast("Preparing the Rhino file…");
-      try {
-        const bytes = await Export3dm.build(D, full);
-        download(`${fileBase()}.3dm`, new Blob([bytes], { type: "application/octet-stream" }));
-        toast(`3dm saved: ${fmt(full.count)} closed buildings on layers by use, metres.`);
-      } catch (err) {
-        toast(err.message || "Couldn't build the 3dm file.");
+    const done = (result, text) => { if (result !== "cancelled") toast(text); };
+    try {
+      if (kind === "dxf") {
+        done(await Save.file(`${fileBase()}.dxf`, () => Madar.toDxf(D, full)), `DXF saved: ${fmt(full.count)} buildings extruded to their height, metres, circle centre at 0,0.`);
+      } else if (kind === "csv") {
+        done(await Save.file(`${fileBase()}.csv`, () => Madar.toCsv(D, full)), `CSV saved: ${fmt(full.count)} buildings, one per row.`);
+      } else {
+        const result = await Save.file(`${fileBase()}.3dm`, () => { toast("Preparing the Rhino file…"); return Export3dm.build(D, full); });
+        done(result, `3dm saved: ${fmt(full.count)} closed buildings on layers by use, metres.`);
       }
+    } catch (err) {
+      toast(err.message || "Couldn't save the file.");
     }
   }));
 

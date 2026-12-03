@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Inter+Tight:wght@200;300&display=swap" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css" />
-  <link rel="stylesheet" href="explorer.css?v=202612012101" />
+  <link rel="stylesheet" href="explorer.css?v=202612030709" />
 </head>
 <body>
   <div id="map" aria-label="Map of Abu Dhabi"></div>
@@ -29,6 +29,9 @@
     </div>
     <div class="panel seg" role="group" aria-label="View">
       <button type="button" data-view="2d">2D</button><button type="button" data-view="3d" class="on">3D</button>
+    </div>
+    <div class="panel seg modes" role="group" aria-label="Mode">
+      <button type="button" data-mode="explore" class="on">Explore</button><button type="button" data-mode="climate" title="Shadows, shade on streets, heat and wind">Climate</button>
     </div>
     <div class="panel seg" role="group" aria-label="Tool">
       <button type="button" data-tool="walk" class="on" title="Drag the circle, or click the map to move it">Walk</button>
@@ -117,6 +120,49 @@
   <div class="tip panel" id="tip" hidden></div>
   <div class="toast" id="toast" role="status" hidden></div>
 
+  <!-- Climate mode (climate-ui.js) -->
+  <aside class="climate-panel" id="climate-panel" hidden aria-label="Climate">
+    <section class="panel card">
+      <div class="h">Streets in shade <i id="cl-when"></i></div>
+      <div class="cl-big" id="cl-shade">–</div>
+      <p class="cl-note" id="cl-shade-sub"></p>
+      <div class="cl-seg" id="cl-mode"><button type="button" data-day="0" class="on">At this time</button><button type="button" data-day="1">Whole day</button></div>
+    </section>
+    <section class="panel card">
+      <div class="h">Feels like <i id="cl-air"></i></div>
+      <div class="cl-duo">
+        <div id="cl-sun"><b id="cl-sun-v">–</b><span>In the sun</span><small id="cl-sun-l"></small></div>
+        <div id="cl-shadebox"><b id="cl-shade-v">–</b><span>In the shade</span><small id="cl-shade-l"></small></div>
+      </div>
+      <p class="cl-note">UTCI from 10 years of Abu Dhabi weather. "In the sun" is an estimate: compare places, don't quote it.</p>
+    </section>
+    <section class="panel card">
+      <div class="h">Coolest walk <i>from the centre</i></div>
+      <div class="cl-seg" id="cl-dests"><button type="button" data-g="mosque">Mosque</button><button type="button" data-g="school" class="on">School</button><button type="button" data-g="health">Clinic</button><button type="button" data-g="park">Park</button></div>
+      <div id="cl-route"></div>
+    </section>
+    <section class="panel card">
+      <div class="h">Heat in the sun <i>tap a cell</i></div>
+      <div class="cl-heatwrap"><div class="cl-hm-months" id="cl-heat-months"></div><div class="cl-heat" id="cl-heat"></div></div>
+      <div class="cl-hl"><span>6 am</span><span>noon</span><span>7 pm</span></div>
+      <div class="cl-key"><span style="--c:#9BD3A6">none</span><span style="--c:#F7C873">moderate</span><span style="--c:#F2994A">strong</span><span style="--c:#D9542B">very strong</span><span style="--c:#9F2A12">extreme</span></div>
+    </section>
+    <section class="panel card">
+      <div class="h">Wind <i>2016–2025</i></div>
+      <div class="cl-windrow"><svg id="cl-rose" viewBox="0 0 100 100" aria-label="Wind rose"></svg><p class="cl-note" id="cl-wind"></p></div>
+      <div class="cl-seg" id="cl-season"><button type="button" data-s="all" class="on">All year</button><button type="button" data-s="summer">Summer</button><button type="button" data-s="winter">Winter</button></div>
+    </section>
+    <p class="cl-foot">Shadows from buildings only (no trees). Heights are partly estimated. Weather: Open-Meteo (ERA5), CC BY 4.0.</p>
+  </aside>
+  <div class="timeline panel" id="timeline" hidden>
+    <div class="tl-months" id="tl-months"></div>
+    <div class="tl-row">
+      <button type="button" class="tl-play" id="tl-play" aria-label="Play the day">▶</button>
+      <div class="tl-slider"><input type="range" id="tl-hour" min="5" max="20" step="0.25" aria-label="Time of day" /><output id="tl-out"></output></div>
+    </div>
+    <div class="tl-ends"><span id="tl-rise"></span><span id="tl-set"></span></div>
+  </div>
+
   <!-- Phone layout: a sheet at the bottom; mobile.js moves the panels into it on narrow screens -->
   <section class="sheet" id="sheet" hidden aria-label="Area, layers and questions">
     <div class="sheet-head" id="sheet-head">
@@ -125,11 +171,13 @@
         <button type="button" role="tab" data-pane="area" class="on" aria-selected="true">Area</button>
         <button type="button" role="tab" data-pane="layers" aria-selected="false">Layers</button>
         <button type="button" role="tab" data-pane="ask" aria-selected="false">Ask</button>
+        <button type="button" role="tab" data-pane="climate" aria-selected="false">Climate</button>
       </div>
     </div>
     <div class="spane" data-pane="area"></div>
     <div class="spane" data-pane="layers" hidden></div>
     <div class="spane" data-pane="ask" hidden></div>
+    <div class="spane" data-pane="climate" hidden></div>
   </section>
 
   <!-- Diagram mode: a page frame on the map + its controls (diagram.js) -->
@@ -164,11 +212,15 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.js"></script>
-  <script src="data/abudhabi.js?v=202612012101"></script>
-  <script src="geo.js?v=202612012101"></script>
-  <script src="export3dm.js?v=202612012101"></script>
-  <script src="diagram.js?v=202612012101"></script>
-  <script src="mobile.js?v=202612012101"></script>
-  <script src="app.js?v=202612012101"></script>
+  <script src="data/abudhabi.js?v=202612030709"></script>
+  <script src="geo.js?v=202612030709"></script>
+  <script src="save.js?v=202612030709"></script>
+  <script src="export3dm.js?v=202612030709"></script>
+  <script src="data/climate.js?v=202612030709"></script>
+  <script src="climate.js?v=202612030709"></script>
+  <script src="climate-ui.js?v=202612030709"></script>
+  <script src="diagram.js?v=202612030709"></script>
+  <script src="mobile.js?v=202612030709"></script>
+  <script src="app.js?v=202612030709"></script>
 </body>
 </html>

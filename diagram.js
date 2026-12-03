@@ -25,6 +25,7 @@ const Diagram = (() => {
     green: { label: "Green network" },
     walk: { label: "Walk to places" },
     population: { label: "Population" },
+    shade: { label: "Shade" },
   };
   const VIEWS = {
     plan: { label: "Plan", bearing: 0, pitch: 0 },
@@ -127,6 +128,7 @@ const Diagram = (() => {
     map.setFilter("places", ["all", ["in", ["get", "g"], ["literal", groups]], ["within", ctx.circleFeature()]]);
     map.setPaintProperty("places", "circle-radius", ["interpolate", ["linear"], ["zoom"], 13, 3, 17, 8]);
     map.setLayoutProperty("pop", "visibility", st.theme === "population" ? "visible" : "none");
+    if (typeof ClimateUI !== "undefined") ClimateUI.showShadowsForDiagram(st.theme === "shade");
     ctx.hideMarkers(true);
   }
 
@@ -146,6 +148,7 @@ const Diagram = (() => {
     map.setPaintProperty("circle-line", "line-dasharray", [1, 0]);
     map.setPaintProperty("circle-fill", "fill-opacity", 0.035);
     ctx.hideMarkers(false);
+    if (typeof ClimateUI !== "undefined") ClimateUI.showShadowsForDiagram(false);
     ctx.applyLayers();
   }
 
@@ -168,7 +171,7 @@ const Diagram = (() => {
 
   function defaultTitle() {
     const m = Math.round(ctx.radius() / ctx.Madar.WALK);
-    return { landuse: "Land use", heights: "Building heights", figure: "Figure-ground", green: "Green network", walk: "Walk to places", population: "Population" }[st.theme] + `, ${m}-minute walk`;
+    return { landuse: "Land use", heights: "Building heights", figure: "Figure-ground", green: "Green network", walk: "Walk to places", population: "Population", shade: "Shade" }[st.theme] + (st.theme === "shade" && typeof ClimateUI !== "undefined" ? `, ${ClimateUI.current().when}` : `, ${m}-minute walk`);
   }
   function defaultSubtitle() {
     const district = ctx.nearestDistrict(ctx.area().centre);
@@ -181,6 +184,7 @@ const Diagram = (() => {
     if (st.theme === "heights") return [[fmt(a.tallest ? a.tallest.height : 0), "m tallest"], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
     if (st.theme === "figure") return [[fmt(a.count), "buildings"], [`${fmt(a.coverage * 100)}%`, "covered"], [fmt(a.far, 2), "FAR"]];
     if (st.theme === "population") return [[fmt(a.people), "residents"], [fmt(a.density), "per hectare"], [fmt(a.count), "buildings"]];
+    if (st.theme === "shade" && typeof ClimateUI !== "undefined") { const c = ClimateUI.current(); return [[`${fmt(c.share * 100)}%`, "streets in shade"], [`${fmt(c.sun.altitude)}°`, "sun height"], [fmt(a.count), "buildings"]]; }
     return [[fmt(a.people), "residents"], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
   }
   function legendItems(a) {
@@ -190,6 +194,7 @@ const Diagram = (() => {
     if (st.theme === "heights") items.push(["grad:heights", "Low → high"]);
     if (st.theme === "figure") items.push([STYLES[st.style].ink, "Buildings in the circle"]);
     if (st.theme === "population") items.push(["grad:pop", "Fewer → more people"]);
+    if (st.theme === "shade" && typeof ClimateUI !== "undefined") items.push(["#9AA1AB", ClimateUI.current().label]);
     if (st.cats.green && st.theme !== "walk") items.push([STYLES[st.style].green, "Green space"]);
     return items;
   }
@@ -312,6 +317,10 @@ const Diagram = (() => {
         group(`Streets – ${names[kk]}`, `fill="none" stroke="${kk === 5 ? S.streetLine : S.street}" stroke-width="${mm(widths[kk]).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"`, byClass[kk]);
       }
     }
+    if (st.theme === "shade" && typeof ClimateUI !== "undefined") {
+      const pcs = ClimateUI.current().pieces.filter((p) => inBox(p));
+      group("Shadows", `fill="${st.style === "night" ? "#11151A" : "#B5BBC3"}"`, pcs.map((p) => `<path d="${d(p.map(D.toLL))}"/>`));
+    }
     const visible = D.buildings.filter((b) => inBox(b.m));
     const isIn = (b) => Math.hypot(b.c[0] - c[0], b.c[1] - c[1]) <= r;
     if (st.cats.outside) group("Buildings outside the circle", `fill="${S.clayOut}"`, visible.filter((b) => !isIn(b)).map((b) => `<path d="${d(b.ll)}"/>`));
@@ -363,29 +372,34 @@ const Diagram = (() => {
   const baseName = () => `${ctx.fileBase()} ${THEMES[st.theme].label}`;
 
   async function exportPng() {
-    const { map } = ctx, f = frameRect(), { W, H } = pageSize();
-    ctx.toast("Rendering at high resolution…");
-    const ratio = Math.min(3, Math.floor(8192 / Math.max(window.innerWidth, window.innerHeight)));
-    const old = map.getPixelRatio();
-    map.setPixelRatio(ratio);
-    await new Promise((res) => { map.once("idle", res); map.triggerRepaint(); });
-    const src = map.getCanvas(), k = src.width / src.clientWidth;
-    const out = document.createElement("canvas");
-    out.width = Math.round(f.w * k); out.height = Math.round(f.h * k);
-    const g = out.getContext("2d");
-    g.drawImage(src, f.x * k, f.y * k, f.w * k, f.h * k, 0, 0, out.width, out.height);
-    map.setPixelRatio(old);
-    const mPerPx = (40075016.686 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
-    const overlay = `<svg xmlns="http://www.w3.org/2000/svg" width="${out.width}" height="${out.height}" viewBox="0 0 ${W} ${H}">${pageOverlay(W, H, map.getBearing(), map.getPitch() < 1 ? mPerPx * (f.w / W) : 0)}</svg>`;
-    const img = new Image();
-    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(overlay); });
-    g.drawImage(img, 0, 0, out.width, out.height);
-    out.toBlob((blob) => { ctx.download(`${baseName()}.png`, blob); ctx.toast(`PNG saved, ${out.width} × ${out.height} px.`); });
+    let size = "";
+    const result = await ctx.save(`${baseName()}.png`, async () => {
+      const { map } = ctx, f = frameRect(), { W, H } = pageSize();
+      ctx.toast("Rendering at high resolution…");
+      const ratio = Math.min(3, Math.floor(8192 / Math.max(window.innerWidth, window.innerHeight)));
+      const old = map.getPixelRatio();
+      map.setPixelRatio(ratio);
+      await new Promise((res) => { map.once("idle", res); map.triggerRepaint(); });
+      const src = map.getCanvas(), k = src.width / src.clientWidth;
+      const out = document.createElement("canvas");
+      out.width = Math.round(f.w * k); out.height = Math.round(f.h * k);
+      const g = out.getContext("2d");
+      g.drawImage(src, f.x * k, f.y * k, f.w * k, f.h * k, 0, 0, out.width, out.height);
+      map.setPixelRatio(old);
+      const mPerPx = (40075016.686 * Math.cos((map.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+      const overlay = `<svg xmlns="http://www.w3.org/2000/svg" width="${out.width}" height="${out.height}" viewBox="0 0 ${W} ${H}">${pageOverlay(W, H, map.getBearing(), map.getPitch() < 1 ? mPerPx * (f.w / W) : 0)}</svg>`;
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(overlay); });
+      g.drawImage(img, 0, 0, out.width, out.height);
+      size = `${out.width} × ${out.height} px`;
+      return new Promise((res) => out.toBlob(res, "image/png"));
+    });
+    if (result !== "cancelled") ctx.toast(`PNG saved, ${size}.`);
   }
 
-  function exportSvg() {
-    ctx.download(`${baseName()}.svg`, buildSvg(false), "image/svg+xml");
-    ctx.toast("SVG saved: open it in Illustrator; every category is its own group.");
+  async function exportSvg() {
+    const result = await ctx.save(`${baseName()}.svg`, () => buildSvg(false));
+    if (result !== "cancelled") ctx.toast("SVG saved: open it in Illustrator; every category is its own group.");
   }
 
   let pdfLibs = null;
@@ -398,19 +412,21 @@ const Diagram = (() => {
     return pdfLibs;
   }
   async function exportPdf() {
-    ctx.toast("Preparing the PDF…");
     try {
-      await loadPdfLibs();
-      const { W, H } = pageSize();
-      const holder = document.createElement("div");
-      holder.style.cssText = "position:fixed;left:-99999px;top:0";
-      holder.innerHTML = buildSvg(true);
-      document.body.append(holder);
-      const doc = new window.jspdf.jsPDF({ orientation: W > H ? "landscape" : "portrait", unit: "mm", format: [W, H] });
-      await doc.svg(holder.firstElementChild, { x: 0, y: 0, width: W, height: H });
-      holder.remove();
-      doc.save(`${baseName()}.pdf`);
-      ctx.toast(`PDF saved (${PAGES[st.page].name}, vectors).`);
+      const result = await ctx.save(`${baseName()}.pdf`, async () => {
+        ctx.toast("Preparing the PDF…");
+        await loadPdfLibs();
+        const { W, H } = pageSize();
+        const holder = document.createElement("div");
+        holder.style.cssText = "position:fixed;left:-99999px;top:0";
+        holder.innerHTML = buildSvg(true);
+        document.body.append(holder);
+        const doc = new window.jspdf.jsPDF({ orientation: W > H ? "landscape" : "portrait", unit: "mm", format: [W, H] });
+        await doc.svg(holder.firstElementChild, { x: 0, y: 0, width: W, height: H });
+        holder.remove();
+        return doc.output("blob");
+      });
+      if (result !== "cancelled") ctx.toast(`PDF saved (${PAGES[st.page].name}, vectors).`);
     } catch (err) {
       ctx.toast(err.message || "Couldn't make the PDF.");
     }
@@ -423,6 +439,7 @@ const Diagram = (() => {
     figure: (s) => s(["#4A5058"]),
     green: (s) => s(["#FFFFFF", "#8FD39A", "#FFFFFF"]),
     walk: () => '<circle cx="30" cy="20" r="15" fill="none" stroke="#4A5058" stroke-dasharray="3 2"/><circle cx="22" cy="15" r="3" fill="#9C93EE"/><circle cx="38" cy="25" r="3" fill="#E86F5C"/><circle cx="33" cy="12" r="3" fill="#4C9A72"/><circle cx="30" cy="20" r="2" fill="#4A5058"/>',
+    shade: () => '<rect width="60" height="40" fill="#fff"/><rect x="10" y="10" width="12" height="12" rx="1.5" fill="#E4E4E1"/><path d="M22 10l10 6v12l-10-6z" fill="#9AA1AB"/><rect x="34" y="16" width="10" height="10" rx="1.5" fill="#E4E4E1"/><path d="M44 16l8 5v9l-8-4z" fill="#9AA1AB"/><path d="M8 34h44" stroke="#F2994A" stroke-width="2" stroke-dasharray="3 2"/>',
     population: () => '<defs><radialGradient id="pg"><stop offset="0" stop-color="#D9542B"/><stop offset=".6" stop-color="#FFE3A3"/><stop offset="1" stop-color="#fff"/></radialGradient></defs><rect width="60" height="40" fill="url(#pg)"/>',
   };
   const squares = (c) => Array.from({ length: 12 }, (_, i) => `<rect x="${4 + (i % 4) * 14}" y="${4 + Math.floor(i / 4) * 12}" width="10" height="8" rx="1.5" fill="${c[i % c.length]}"/>`).join("");

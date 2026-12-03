@@ -354,3 +354,67 @@ body.mobile.diagram .d-toggles.two { grid-template-columns: 1fr 1fr; }
 body.mobile.diagram .dtog { padding: 9px 6px; }
 body.mobile.diagram .chip { padding: 9px 12px; }
 body.mobile.diagram .d-input { font-size: 16px; }
+
+/* --- Climate mode ------------------------------------------------------------------------------------------- */
+body.climate .right, body.climate .ask { display: none !important; }
+.climate-panel { position: absolute; z-index: 4; right: 20px; top: 82px; width: 300px; max-height: calc(100vh - 100px); overflow: auto; display: flex; flex-direction: column; gap: 10px; scrollbar-width: none; animation: arrive 0.45s var(--ease) both; }
+body.right-hidden .climate-panel { transform: translateX(calc(100% + 30px)); opacity: 0; pointer-events: none; transition: transform 0.5s var(--ease), opacity 0.4s; }
+.cl-big { font: 200 52px/1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.cl-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.cl-seg { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.cl-seg button { border: 0; background: var(--soft); border-radius: 999px; padding: 6px 11px; font-size: 12.5px; font-weight: 500; transition: background 0.2s var(--ease), color 0.2s var(--ease), transform 0.18s var(--ease); }
+.cl-seg button:active { transform: scale(0.95); }
+.cl-seg button.on { background: var(--ink); color: #fff; }
+.cl-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cl-duo > div { border-radius: 14px; padding: 10px 12px; transition: background 0.4s var(--ease); }
+.cl-duo b { display: block; font: 300 30px/1.1 var(--display); letter-spacing: -0.02em; }
+.cl-duo span { display: block; font-size: 12px; font-weight: 500; }
+.cl-duo small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.cl-dest { margin: 10px 0 6px; font-weight: 600; font-size: 13px; }
+.cl-rrow { display: grid; grid-template-columns: 22px auto 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; padding: 4px 0; }
+.cl-rrow span:nth-of-type(2) { color: var(--muted); }
+.cl-rrow em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cl-line { height: 0; border-top: 4px solid #3B8F8A; border-radius: 2px; }
+.cl-line.short { border-top: 3px dashed #6B7077; }
+.cl-heatwrap { display: grid; grid-template-columns: 10px 1fr; gap: 6px; }
+.cl-hm-months { display: grid; grid-template-rows: repeat(12, 1fr); font-size: 8.5px; color: var(--muted); line-height: 1; align-items: center; }
+.cl-heat { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; cursor: pointer; }
+.cl-heat i { height: 11px; border-radius: 2px; transition: transform 0.15s var(--ease), box-shadow 0.15s; }
+.cl-heat i:hover { transform: scale(1.35); position: relative; z-index: 1; }
+.cl-heat i.on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--ink); position: relative; z-index: 2; }
+.cl-hl { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin: 4px 0 0 16px; }
+.cl-key { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+.cl-key span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--c); margin-right: 4px; }
+.cl-windrow { display: flex; gap: 12px; align-items: center; }
+.cl-windrow svg { width: 92px; height: 92px; flex: none; }
+.cl-windrow .cl-note { margin: 0; }
+.cl-foot { margin: 0 4px 6px; font-size: 11px; color: var(--muted); }
+
+.timeline { position: absolute; z-index: 6; left: 360px; right: 340px; bottom: 22px; padding: 12px 16px 10px; animation: arrive 0.45s var(--ease) both; }
+body.right-hidden .timeline { right: 80px; }
+.timeline.disabled .tl-row, .timeline.disabled .tl-ends { opacity: 0.35; pointer-events: none; }
+.tl-months { display: flex; justify-content: space-between; gap: 2px; margin-bottom: 8px; }
+.tl-months button { border: 0; background: none; border-radius: 9px; padding: 4px 7px; font-size: 12px; color: var(--muted); transition: background 0.2s var(--ease), color 0.2s; }
+.tl-months button:hover { background: var(--soft); color: var(--ink); }
+.tl-months button.on { background: var(--ink); color: #fff; }
+.tl-row { display: flex; align-items: center; gap: 12px; }
+.tl-play { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--ink); color: #fff; font-size: 12px; flex: none; transition: transform 0.18s var(--ease); }
+.tl-play:active { transform: scale(0.92); }
+.tl-slider { position: relative; flex: 1; height: 34px; }
+.tl-slider input { -webkit-appearance: none; appearance: none; width: 100%; height: 34px; background: none; margin: 0; position: relative; z-index: 1; }
+.tl-slider input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #DDE3EA, #FFE3A3 20%, #F2994A 50%, #FFE3A3 80%, #DDE3EA); }
+.tl-slider input::-moz-range-track { height: 3px; background: linear-gradient(90deg, #DDE3EA, #FFE3A3 20%, #F2994A 50%, #FFE3A3 80%, #DDE3EA); }
+.tl-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 74px; height: 26px; margin-top: -12px; background: transparent; border: 0; }
+.tl-slider input::-moz-range-thumb { width: 74px; height: 26px; border: 0; background: transparent; }
+.tl-slider output { position: absolute; top: 4px; left: var(--p, 60%); transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 13px; padding: 4px 11px; font-size: 12px; font-weight: 600; pointer-events: none; white-space: nowrap; z-index: 2; }
+.tl-ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-left: 48px; }
+
+/* Climate on the phone: inside the sheet's Climate tab. */
+body.mobile .spane .climate-panel, body.mobile .spane .timeline { position: static; width: auto; max-height: none; overflow: visible; box-shadow: none; animation: none; padding: 0; transform: none !important; opacity: 1 !important; pointer-events: auto !important; }
+body.mobile .spane .climate-panel .card { box-shadow: none; padding: 10px 0; border-radius: 0; border-bottom: 1px solid var(--hair); }
+body.mobile .spane .timeline { margin: 2px 0 6px; padding-bottom: 8px; border-bottom: 1px solid var(--hair); border-radius: 0; }
+body.mobile .tl-months { overflow-x: auto; }
+body.mobile .stabs button { font-size: 13px; }
+body.mobile .top .modes { display: none; }
+
+body.mobile .cl-big { font-size: 38px; }

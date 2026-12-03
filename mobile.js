@@ -9,7 +9,7 @@
   const mq = window.matchMedia("(max-width: 700px)");
   const sheet = document.getElementById("sheet");
   const panes = Object.fromEntries([...sheet.querySelectorAll(".spane")].map((p) => [p.dataset.pane, p]));
-  const parts = { area: document.querySelector(".left"), layers: document.getElementById("right"), ask: document.getElementById("ask") };
+  const parts = { area: document.querySelector(".left"), layers: document.getElementById("right"), ask: document.getElementById("ask"), climate: document.getElementById("climate-panel"), timeline: document.getElementById("timeline") };
   const home = Object.fromEntries(Object.entries(parts).map(([k, el]) => [k, { parent: el.parentNode, next: el.nextSibling }]));
   const STATES = { min: 0.16, peek: 0.42, full: 0.82 }; // share of the screen height
   let state = "peek";
@@ -36,7 +36,8 @@
 
   function apply() {
     if (mq.matches) {
-      for (const [k, el] of Object.entries(parts)) panes[k].append(el);
+      panes.climate.append(parts.timeline, parts.climate);
+      for (const k of ["area", "layers", "ask"]) panes[k].append(parts[k]);
       document.body.classList.add("mobile");
       document.getElementById("search").placeholder = "Search Abu Dhabi";
       // Start with the map credits folded into the (i) button, so they don't cover the map.
@@ -44,7 +45,10 @@
       sheet.hidden = false;
       setState(state);
     } else {
-      for (const [k, el] of Object.entries(parts)) home[k].parent.insertBefore(el, home[k].next);
+      for (const [k, el] of Object.entries(parts)) {
+        const { parent, next } = home[k];
+        if (next && next.parentNode === parent) parent.insertBefore(el, next); else parent.append(el);
+      }
       document.body.classList.remove("mobile");
       document.getElementById("search").placeholder = "Search a district or place";
       sheet.hidden = true;
@@ -55,6 +59,8 @@
   sheet.querySelectorAll(".stabs button").forEach((b) => b.addEventListener("click", () => {
     showPane(b.dataset.pane);
     if (b.dataset.pane === "ask") setState("full");
+    // The Climate tab switches the map into Climate mode; any other tab switches it back.
+    if (typeof ClimateUI !== "undefined") { if (b.dataset.pane === "climate") ClimateUI.show(); else ClimateUI.hide(); }
   }));
 
   // After asking, lower the sheet so the answer's pins on the map are visible.
