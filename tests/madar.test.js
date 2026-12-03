@@ -118,3 +118,22 @@ test("heat stress categories follow UTCI bands", () => {
   assert.equal(Climate.stress(40).label, "Very strong heat stress");
   assert.equal(Climate.stress(20).label, "No thermal stress");
 });
+
+test("units: metric and imperial lengths, areas, °C/°F; asking in miles or feet", () => {
+  const Units = require("../units.js");
+  Units.set({ sys: "metric", temp: "C" });
+  assert.equal(Units.len(800), "800 m");
+  assert.equal(Units.land(25000), "2.50 ha");
+  assert.equal(Units.temp(40), "40°");
+  Units.set({ sys: "imperial", temp: "F" });
+  assert.equal(Units.len(100), "328 ft");
+  assert.equal(Units.len(1609.344), "1.00 mi");
+  assert.equal(Units.land(4046.8564), "1.00 ac");
+  assert.equal(Units.temp(40), "104°");
+  assert.ok(Math.abs(Units.nice(500).metres - 1000 / Units.FT) < 1);
+  const a = Madar.ask(D, C, 800, "nearest school");
+  assert.match(a.nums[0].value, /ft|mi/);
+  Units.set({ sys: "metric", temp: "C" });
+  const b = Madar.ask(D, C, 800, "schools within 0.5 mi");
+  assert.ok(Math.abs(b.show.radius - 804.7) < 1);
+});

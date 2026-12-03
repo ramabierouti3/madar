@@ -219,6 +219,8 @@ const Madar = (() => {
 
   // --- Asking questions ---------------------------------------------------------------------------
   const fmt = (n, dp = 0) => Number(n).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  // How numbers are shown (metric / imperial): units.js in the browser, metric defaults in tests.
+  const U = () => (typeof Units !== "undefined" ? Units : require("./units.js"));
 
   /** Which amenity group a question is about (first match wins). */
   function groupIn(text) {
@@ -227,13 +229,17 @@ const Madar = (() => {
     for (const [k, g] of Object.entries(GROUPS)) if (g.words.some((w) => new RegExp(`(^|[^a-z])${w}`).test(t))) return k;
     return null;
   }
-  /** "15 min", "15-minute", "1.2 km", "500 m" → metres, or null. */
+  /** "15 min", "15-minute", "1.2 km", "500 m", "0.5 mi", "1000 ft" → metres, or null. */
   function distanceIn(text) {
     const t = text.toLowerCase();
     let m = t.match(/(\d+(?:\.\d+)?)\s*-?\s*min/);
     if (m) return Number(m[1]) * WALK;
     m = t.match(/(\d+(?:\.\d+)?)\s*km/);
     if (m) return Number(m[1]) * 1000;
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:mi|miles?)\b/);
+    if (m) return Number(m[1]) * 1609.344;
+    m = t.match(/(\d+(?:\.\d+)?)\s*(?:ft|feet|foot)\b/);
+    if (m) return Number(m[1]) / 3.28084;
     m = t.match(/(\d+(?:\.\d+)?)\s*m(?:etres?|eters?)?\b/);
     if (m) return Number(m[1]);
     return null;
@@ -281,7 +287,7 @@ const Madar = (() => {
       if (!n) return { title: `No ${GROUPS[group].label.toLowerCase()} recorded`, nums: [], text: "The data has none of these in this area.", sources: src("places"), show: {} };
       return {
         title: `Nearest ${GROUPS[group].one}`,
-        nums: [{ value: `${fmt(n.dist)} m`, label: "straight line" }, { value: `${fmt(Math.max(1, Math.round(n.dist / WALK)))} min`, label: "walk, approx." }],
+        nums: [{ value: U().len(n.dist), label: "straight line" }, { value: `${fmt(Math.max(1, Math.round(n.dist / WALK)))} min`, label: "walk, approx." }],
         text: `${n.place.name || `An unnamed ${GROUPS[group].one}`} is the closest to the centre of the circle.`,
         sources: src("places"),
         show: { places: [n.place.id], flyTo: n.place.ll },
@@ -311,8 +317,8 @@ const Madar = (() => {
       const perPerson = area.people ? area.green.area / area.people : 0;
       return {
         title: `Green space within ${minutes} min`,
-        nums: [{ value: `${fmt(area.green.share * 100, 1)}%`, label: "of the circle" }, { value: `${fmt(area.green.area / 10000, 1)} ha`, label: "green area" },
-          { value: `${fmt(perPerson, 1)} m²`, label: "per resident" }],
+        nums: [{ value: `${fmt(area.green.share * 100, 1)}%`, label: "of the circle" }, { value: U().land(area.green.area, 1), label: "green area" },
+          { value: `${fmt(U().areaValue(perPerson), 1)} ${U().areaUnit()}`, label: "per resident" }],
         text: "Counted from mapped grass, parks, gardens, pitches and playgrounds. Private gardens are often not mapped, so the real figure may be higher.",
         sources: src("landuse", "population"),
         show: { greens: true, radius },
@@ -325,7 +331,7 @@ const Madar = (() => {
       const recorded = top.filter((b) => b.heightSource !== "estimated").length;
       return {
         title: `Tallest buildings within ${minutes} min`,
-        nums: top.slice(0, 3).map((b) => ({ value: `${fmt(b.height)} m`, label: b.name || `${USE[b.use].label}, ${b.heightSource}` })),
+        nums: top.slice(0, 3).map((b) => ({ value: U().height(b.height), label: b.name || `${USE[b.use].label}, ${b.heightSource}` })),
         text: `${recorded} of the top ${top.length} have a recorded height or floor count; the rest are estimated from nearby buildings.`,
         sources: src("buildings"),
         show: { buildings: top.map((b) => b.id), radius },
@@ -336,8 +342,8 @@ const Madar = (() => {
     if (/(people|population|resident|density|live|crowd)/.test(t)) {
       return {
         title: `People within ${minutes} min`,
-        nums: [{ value: fmt(area.people), label: "residents" }, { value: fmt(area.density), label: "per hectare" },
-          { value: fmt(area.floorArea / Math.max(1, area.people)), label: "m² floor area per person" }],
+        nums: [{ value: fmt(area.people), label: "residents" }, { value: fmt(U().perLand(area.density)), label: `per ${U().landWord()}` },
+          { value: fmt(U().areaValue(area.floorArea / Math.max(1, area.people))), label: `${U().areaUnit()} floor area per person` }],
         text: "Residents from the WorldPop 2025 100 m population grid, counted where a grid cell's centre is inside the circle.",
         sources: src("population", "buildings"),
         show: { radius },

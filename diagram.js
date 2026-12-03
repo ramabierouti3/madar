@@ -175,15 +175,15 @@ const Diagram = (() => {
   }
   function defaultSubtitle() {
     const district = ctx.nearestDistrict(ctx.area().centre);
-    return `${district ? district + ", " : ""}Abu Dhabi · ${fmt(ctx.radius())} m · ${st.view === "plan" ? "plan, north up" : "3D view"}`;
+    return `${district ? district + ", " : ""}Abu Dhabi · ${Units.len(ctx.radius())} · ${st.view === "plan" ? "plan, north up" : "3D view"}`;
   }
   function keyNumbers(a) {
     const g = a.green.share >= 0 ? a.green : ctx.Madar.catchment(ctx.D, a.centre, a.radius).green;
-    if (st.theme === "green") return [[`${fmt(g.share * 100, 1)}%`, "green"], [`${fmt(g.area / 10000, 1)} ha`, "green area"], [fmt(a.people), "residents"]];
+    if (st.theme === "green") return [[`${fmt(g.share * 100, 1)}%`, "green"], [Units.land(g.area, 1), "green area"], [fmt(a.people), "residents"]];
     if (st.theme === "walk") return PLACE_GROUPS.filter((k) => st.cats[k]).slice(0, 3).map((k) => [fmt(a.amenities[k] || 0), ctx.Madar.GROUPS[k].label.toLowerCase()]);
-    if (st.theme === "heights") return [[fmt(a.tallest ? a.tallest.height : 0), "m tallest"], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
+    if (st.theme === "heights") return [[fmt(Units.st.sys === "imperial" ? (a.tallest ? a.tallest.height : 0) * Units.FT : (a.tallest ? a.tallest.height : 0)), `${Units.heightUnit()} tallest`], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
     if (st.theme === "figure") return [[fmt(a.count), "buildings"], [`${fmt(a.coverage * 100)}%`, "covered"], [fmt(a.far, 2), "FAR"]];
-    if (st.theme === "population") return [[fmt(a.people), "residents"], [fmt(a.density), "per hectare"], [fmt(a.count), "buildings"]];
+    if (st.theme === "population") return [[fmt(a.people), "residents"], [fmt(Units.perLand(a.density)), `per ${Units.landWord()}`], [fmt(a.count), "buildings"]];
     if (st.theme === "shade" && typeof ClimateUI !== "undefined") { const c = ClimateUI.current(); return [[`${fmt(c.share * 100)}%`, "streets in shade"], [`${fmt(c.sun.altitude)}°`, "sun height"], [fmt(a.count), "buildings"]]; }
     return [[fmt(a.people), "residents"], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
   }
@@ -264,11 +264,11 @@ const Diagram = (() => {
     }
     if (st.show.scale && mPerUnit) {
       const targetM = (W * 0.16) * mPerUnit;
-      const nice = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].reduce((b, n) => (n <= targetM ? n : b), 10);
-      const len = nice / mPerUnit, y = bottom - 2 * u;
+      const nice = Units.nice(targetM);
+      const len = nice.metres / mPerUnit, y = bottom - 2 * u;
       out.push(`<g id="Scale bar"><rect x="${m}" y="${(y - 1.6 * u).toFixed(2)}" width="${len.toFixed(2)}" height="${1.6 * u}" fill="${S.text}"/>`,
         `<rect x="${(m + len / 2).toFixed(2)}" y="${(y - 1.6 * u).toFixed(2)}" width="${(len / 2).toFixed(2)}" height="${1.6 * u}" fill="${S.card}" stroke="${S.text}" stroke-width="${0.25 * u}"/>`,
-        t(m + len + 2.5 * u, y, 3 * u, 500, S.text, `${fmt(nice)} m`), "</g>");
+        t(m + len + 2.5 * u, y, 3 * u, 500, S.text, nice.label), "</g>");
     }
     if (st.show.north) {
       const x = W - m - 4 * u, y = m + 7 * u;

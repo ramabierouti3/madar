@@ -71,9 +71,9 @@
     const district = nearestDistrict(a.centre);
     $("walk-title").textContent = `${state.minutes}-minute walk`;
     $("walk-from").textContent = district ? `in ${district}` : "";
-    $("walk-m").textContent = `${fmt(radius)} m`;
+    $("walk-m").textContent = Units.len(radius);
     countTo($("people"), a.people, (v) => (v >= 10000 ? `${fmt(v / 1000, 1)}k` : fmt(v)));
-    $("people-sub").textContent = `≈ ${fmt(a.density)} people per hectare · ${fmt(a.count)} buildings · FAR ${fmt(a.far, 2)}`;
+    $("people-sub").textContent = `≈ ${fmt(Units.perLand(a.density))} people per ${Units.landWord()} · ${fmt(a.count)} buildings · FAR ${fmt(a.far, 2)}`;
 
     // Land-use mix.
     const mix = $("mix");
@@ -133,7 +133,7 @@
       ic.style.background = ICON[g];
       const nm = el("span", { class: "nm" }, n ? n.place.name || `Unnamed ${Madar.GROUPS[g].one}` : "None recorded");
       nm.append(el("small", {}, Madar.GROUPS[g].one));
-      li.append(ic, nm, el("span", { class: "ds" }, n ? `${fmt(n.dist)} m` : "–"));
+      li.append(ic, nm, el("span", { class: "ds" }, n ? Units.len(n.dist) : "–"));
       if (n) {
         const go = () => runAsk(`nearest ${Madar.GROUPS[g].one}`);
         li.addEventListener("click", go);
@@ -310,6 +310,27 @@
     });
   });
 
+  // Units (°C/°F, metric/imperial): a small menu in the top bar; every number on screen follows it.
+  function unitsMenu() {
+    const btn = $("units"), menu = $("units-menu");
+    const paint = () => {
+      btn.textContent = `${Units.st.sys === "imperial" ? "ft" : "m"} · °${Units.st.temp}`;
+      menu.querySelectorAll("[data-u]").forEach((x) => x.classList.toggle("on", Units.st[x.dataset.u] === x.dataset.v));
+    };
+    paint();
+    btn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.setAttribute("aria-expanded", String(!menu.hidden)); });
+    menu.addEventListener("click", (e) => { e.stopPropagation(); const x = e.target.closest("[data-u]"); if (x) Units.set({ [x.dataset.u]: x.dataset.v }); });
+    document.addEventListener("click", () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); });
+    Units.onChange(() => {
+      paint();
+      refresh(true);
+      drawSaved();
+      if (tool === "measure") drawMeasure();
+      if (lastAsk && !$("answer").hidden) renderAnswer(Madar.ask(D, area.centre, radius, lastAsk), lastAsk);
+    });
+  }
+  unitsMenu();
+
   function circleData() {
     return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [Madar.circleLL(D, D.toM(state.ll), radius)] } };
   }
@@ -375,7 +396,7 @@
     if (map.getSource("circle")) map.getSource("circle").setData(circleData());
     if (centreMarker) centreMarker.setLngLat(state.ll);
     if (ringLabel) {
-      ringLabel.getElement().textContent = `${fmt(radius)} m · ${state.minutes} min`;
+      ringLabel.getElement().textContent = `${Units.len(radius)} · ${state.minutes} min`;
       ringLabel.setLngLat(D.toLL([c[0], c[1] - radius]));
     }
     area = Madar.catchment(D, c, radius, { green: full && !light });
@@ -448,8 +469,8 @@
     tip.replaceChildren(
       el("b", {}, b.name || Madar.USE[b.use].label),
       el("span", {}, `${Madar.USE[b.use].label}${b.useBasis === "recorded" ? "" : ` (${b.useBasis})`}`),
-      el("span", {}, `${b.floors} floors · ${fmt(b.height)} m (${b.heightSource})`),
-      el("span", {}, `${fmt(b.area)} m² footprint`),
+      el("span", {}, `${b.floors} floors · ${Units.height(b.height)} (${b.heightSource})`),
+      el("span", {}, `${Units.area(b.area)} footprint`),
     );
     tip.style.left = `${e.point.x + 16}px`;
     tip.style.top = `${e.point.y + 16}px`;
@@ -464,7 +485,7 @@
   // and to the first point, which closes the shape into an area.
   const MEASURE_HINT = "Click to measure · snaps to corners (Shift = free) · click the first point to close";
   let mPts = [], mClosed = false, mHover = null, mSnap = null, mFrame = null;
-  const lenText = (m) => (m < 100 ? `${fmt(m, 1)} m` : m < 10000 ? `${fmt(m)} m` : `${fmt(m / 1000, 2)} km`);
+  const lenText = (m) => Units.len(m, true);
   const metres = (a, b) => { const p = D.toM(a), q = D.toM(b); return Math.hypot(q[0] - p[0], q[1] - p[1]); };
 
   /** The point under the mouse, snapped to the first point or a nearby building corner (within 10 px). */
@@ -518,7 +539,7 @@
     map.getSource("measure").setData({ type: "FeatureCollection", features });
 
     let text = MEASURE_HINT;
-    if (mClosed) text = `Area ${fmt(Madar.polygonArea(mPts.map(D.toM)))} m² · perimeter ${lenText(total)}`;
+    if (mClosed) text = `Area ${Units.area(Madar.polygonArea(mPts.map(D.toM)))} · perimeter ${lenText(total)}`;
     else if (mPts.length >= 1 && (mPts.length >= 2 || live > 0)) {
       const sum = total + live;
       text = `Length ${lenText(sum)} · ${fmt(sum / Madar.WALK, 1)} min walk`;
@@ -575,7 +596,7 @@
         features.push(F({ type: "Polygon", coordinates: [ring] }, { c: m.c }));
         at = [m.pts.reduce((a, p) => a + p[0], 0) / m.pts.length, m.pts.reduce((a, p) => a + p[1], 0) / m.pts.length];
       } else at = m.pts[Math.floor((m.pts.length - 1) / 2)].map((v, k) => (v + m.pts[Math.ceil((m.pts.length - 1) / 2)][k]) / 2);
-      features.push(F({ type: "Point", coordinates: at }, { c: m.c, label: `${m.name} · ${m.closed ? `${fmt(n.area)} m²` : lenText(n.length)}` }));
+      features.push(F({ type: "Point", coordinates: at }, { c: m.c, label: `${m.name} · ${m.closed ? Units.area(n.area) : lenText(n.length)}` }));
     }
     if (map.getSource("measure-saved")) map.getSource("measure-saved").setData({ type: "FeatureCollection", features });
     renderSavedList();
@@ -592,7 +613,7 @@
       let cmp = "";
       if (m.closed && ref && ref !== m && refN.area > 0) cmp = `${fmt(n.area / refN.area, 2)}× ${esc(ref.name)}`;
       if (!m.closed && refLine && refLine !== m && refL.length > 0) cmp = `${fmt(n.length / refL.length, 2)}× ${esc(refLine.name)}`;
-      const main = m.closed ? `${fmt(n.area)} m² <small>${fmt(n.area / 10000, 2)} ha</small>` : lenText(n.length);
+      const main = m.closed ? `${Units.area(n.area)} <small>${Units.land(n.area)}</small>` : lenText(n.length);
       const sub = m.closed ? `perimeter ${lenText(n.length)}` : `${fmt(n.length / Madar.WALK, 1)} min walk`;
       return `<li data-i="${i}">
         <span class="sw" style="background:${m.c}"></span>
@@ -619,10 +640,11 @@
     }
     if (e.target.id === "msaved-clear") { saved = []; keepSaved(); drawSaved(); return; }
     if (e.target.id === "msaved-copy") {
-      const lines = ["Name\tType\tArea (m²)\tArea (ha)\tPerimeter / length (m)"];
+      const lu = Units.st.sys === "imperial" ? "ft" : "m", lf = Units.st.sys === "imperial" ? Units.FT : 1;
+      const lines = [`Name\tType\tArea (${Units.areaUnit()})\tArea (${Units.landUnit()})\tPerimeter / length (${lu})`];
       for (const m of saved) {
         const n = shapeNumbers(m);
-        lines.push([m.name, m.closed ? "Area" : "Line", m.closed ? Math.round(n.area) : "", m.closed ? (n.area / 10000).toFixed(2) : "", Math.round(n.length)].join("\t"));
+        lines.push([m.name, m.closed ? "Area" : "Line", m.closed ? Math.round(Units.areaValue(n.area)) : "", m.closed ? Units.landValue(n.area).toFixed(2) : "", Math.round(n.length * lf)].join("\t"));
       }
       navigator.clipboard.writeText(lines.join("\n")).then(() => toast("Copied. Paste it into Excel or your report."), () => toast("Couldn't copy."));
     }
@@ -771,7 +793,9 @@
     }, reduce ? 0 : 260);
   }
 
+  let lastAsk = null;
   function renderAnswer(ans, q) {
+    lastAsk = q;
     const box = $("answer");
     const h = el("div", { class: "h" }, ans.title);
     h.append(el("i", {}, ans.notUnderstood ? "" : "from the map data"));
