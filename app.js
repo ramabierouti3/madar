@@ -15,10 +15,11 @@
   const CLAY = "#F8F8F6";
 
   // --- State (remembered in this browser) ----------------------------------------------------------
-  const state = { ll: [54.372, 24.492], minutes: 10, layers: { landuse: true, height: false, green: true, places: false, population: false }, rightHidden: false, view: "3d" };
+  const state = { ll: [54.372, 24.492], minutes: 10, layers: { landuse: true, height: false, green: true, places: false }, rightHidden: false, view: "3d" };
   try {
     const saved = JSON.parse(localStorage.getItem(STORE) || "null");
-    if (saved && Array.isArray(saved.ll) && saved.ll.every(Number.isFinite)) Object.assign(state, { ll: saved.ll, minutes: saved.minutes || 10, rightHidden: !!saved.rightHidden, layers: { ...state.layers, ...(saved.layers || {}) } });
+    if (saved && Array.isArray(saved.ll) && saved.ll.every(Number.isFinite)) Object.assign(state, { ll: saved.ll, minutes: saved.minutes || 10, rightHidden: !!saved.rightHidden, layers: { ...state.layers, ...(saved.layers || {}), population: undefined } });
+    delete state.layers.population; // the population heatmap is gone (numbers instead)
   } catch (e) { /* ignore */ }
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* fine */ } };
 
@@ -132,7 +133,7 @@
       const ic = el("span", { class: "ic" }, Madar.GROUPS[g].label[0]);
       ic.style.background = ICON[g];
       const nm = el("span", { class: "nm" }, n ? n.place.name || `Unnamed ${Madar.GROUPS[g].one}` : "None recorded");
-      nm.append(el("small", {}, Madar.GROUPS[g].one));
+      nm.append(el("small", {}, n && n.place.described ? `${Madar.GROUPS[g].one} · no OSM name` : Madar.GROUPS[g].one));
       li.append(ic, nm, el("span", { class: "ds" }, n ? `${fmt(n.dist)} m` : "–"));
       if (n) {
         const go = () => runAsk(`nearest ${Madar.GROUPS[g].one}`);
@@ -149,7 +150,6 @@
     ["height", "Building height", "linear-gradient(90deg,#EDEDEF,#16181B)"],
     ["green", "Green space", "var(--green)"],
     ["places", "Places", "radial-gradient(circle,#9C93EE 3px,transparent 3.5px) 0 0/9px 9px, #F3F3F4"],
-    ["population", "Population", "linear-gradient(90deg,#FFF3D6,#F2994A,#C2410C)"],
   ];
   function renderLayers() {
     $("layers").replaceChildren(...LAYERS.map(([key, label, swatch]) => {
@@ -231,14 +231,6 @@
     map.addSource("greens", { type: "geojson", data: { type: "FeatureCollection", features: D.greens.map((g) => ({ type: "Feature", properties: { c: g.cls }, geometry: { type: "Polygon", coordinates: [[...g.ll, g.ll[0]]] } })) } });
     map.addLayer({ id: "greens", type: "fill", source: "greens", paint: { "fill-color": "#BFE5C5", "fill-opacity": 0, "fill-opacity-transition": { duration: 500 } } }, firstLabel);
 
-    map.addSource("pop", { type: "geojson", data: { type: "FeatureCollection", features: D.pop.map((p) => ({ type: "Feature", properties: { v: p.v }, geometry: { type: "Point", coordinates: D.toLL(p.m) } })) } });
-    map.addLayer({ id: "pop", type: "heatmap", source: "pop", layout: { visibility: "none" }, paint: {
-      "heatmap-weight": ["interpolate", ["linear"], ["get", "v"], 0, 0, 120, 1],
-      "heatmap-radius": ["interpolate", ["exponential", 2], ["zoom"], 11, 6, 15, 46, 17, 160],
-      "heatmap-intensity": 0.9,
-      "heatmap-opacity": 0.75,
-      "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(255,243,214,0)", 0.25, "#FFE3A3", 0.55, "#F2994A", 0.85, "#D9542B", 1, "#9F2A12"],
-    } }, firstLabel);
 
     map.addSource("circle", { type: "geojson", data: circleData() });
     map.addLayer({ id: "circle-fill", type: "fill", source: "circle", paint: { "fill-color": "#16181B", "fill-opacity": 0.035 } }, firstLabel);
@@ -291,6 +283,9 @@
       "text-allow-overlap": true, "icon-allow-overlap": true, "text-ignore-placement": true, "icon-ignore-placement": true,
     }, paint: { "text-color": "#16181B" } });
 
+    // Street and place names always on top of buildings, circle and shadows (measurements stay above them).
+    for (const layer of map.getStyle().layers) if (layer.type === "symbol" && basemapIds.has(layer.id)) map.moveLayer(layer.id, "msaved-fill");
+
     addCentreMarker();
     applyLayers();
     refresh(true);
@@ -335,7 +330,6 @@
     map.setPaintProperty("bld", "fill-extrusion-color", buildingColour());
     map.setPaintProperty("greens", "fill-opacity", state.layers.green ? 0.85 : 0);
     map.setLayoutProperty("places", "visibility", state.layers.places ? "visible" : "none");
-    map.setLayoutProperty("pop", "visibility", state.layers.population ? "visible" : "none");
   }
 
   // --- The walking circle ----------------------------------------------------------------------------------

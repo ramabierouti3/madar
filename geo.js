@@ -67,7 +67,7 @@ const Madar = (() => {
         name, ll, m, area, c: centroid(m),
       };
     });
-    const places = raw.places.map(([g, lon, lat, name], id) => ({ id, group: g, name, ll: [lon / 1e6, lat / 1e6], m: toM([lon / 1e6, lat / 1e6]) }));
+    const places = raw.places.map(([g, lon, lat, name, described], id) => ({ id, group: g, name, described: !!described, ll: [lon / 1e6, lat / 1e6], m: toM([lon / 1e6, lat / 1e6]) }));
     const greens = raw.greens.map(([cls, ring], id) => {
       const ll = decodeRing(ring);
       const m = ll.map(toM);

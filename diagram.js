@@ -47,18 +47,19 @@ const Diagram = (() => {
     night: { label: "Night", bg: "#1E2226", water: "#253543", street: "#2B3036", streetLine: "#2B3036", clayIn: "#565D66", clayOut: "#353B42", edge: "#2A2F35", ink: "#D9DCE0", text: "#F1F2F3", muted: "#A3A8AE", card: "#2A2F35", green: "#3F6B4A", circle: "#E8EAEC" },
   };
   // Land use in Ink style: greys, so the diagram stays black-and-white.
+  const HOMES = "#E8893F"; // Population theme: buildings where people live
   const INK_USE = { res: "#DCDCD8", mix: "#A6A9AD", com: "#80858B", civ: "#5D636A", ind: "#C3C6C9" };
   const PLACE_GROUPS = ["mosque", "school", "health", "park", "transit", "food", "shop"];
 
   const st = {
     theme: "landuse", view: "ne", angle: 55, page: "a3", style: "light",
-    title: "", subtitle: "",
+    title: "", subtitle: "", nums: [{}, {}, {}],
     cats: { res: true, mix: true, com: true, civ: true, ind: true, outside: true, green: true, circle: true,
       mosque: true, school: true, health: true, park: true, transit: false, food: false, shop: false },
     show: { title: true, numbers: true, legend: true, north: true, scale: true, labels: false, basemap: true, sources: true },
   };
-  try { Object.assign(st, JSON.parse(localStorage.getItem("madar-diagram") || "{}"), { title: "", subtitle: "" }); } catch (e) { /* ignore */ }
-  const remember = () => { try { const { title, subtitle, ...rest } = st; localStorage.setItem("madar-diagram", JSON.stringify(rest)); } catch (e) { /* fine */ } };
+  try { Object.assign(st, JSON.parse(localStorage.getItem("madar-diagram") || "{}"), { title: "", subtitle: "", nums: [{}, {}, {}] }); } catch (e) { /* ignore */ }
+  const remember = () => { try { const { title, subtitle, nums, ...rest } = st; localStorage.setItem("madar-diagram", JSON.stringify(rest)); } catch (e) { /* fine */ } };
 
   /** The categories you can switch on/off for the current theme: [key, label, colour]. */
   function categories() {
@@ -96,6 +97,8 @@ const Diagram = (() => {
         : ["interpolate", ["linear"], ["get", "h"], 0, "#ECECEA", 12, "#D3D5D8", 30, "#A5AAB1", 70, "#6C727A", 150, "#3E444B"];
     } else if (st.theme === "figure") {
       inCol = S.ink;
+    } else if (st.theme === "population") {
+      inCol = ["match", ["get", "u"], ["res", "mix"], HOMES, S.clayIn]; // where people live; the numbers carry the count
     } else {
       inCol = S.clayIn;
     }
@@ -127,7 +130,6 @@ const Diagram = (() => {
     map.setLayoutProperty("places", "visibility", st.theme === "walk" && groups.length ? "visible" : "none");
     map.setFilter("places", ["all", ["in", ["get", "g"], ["literal", groups]], ["within", ctx.circleFeature()]]);
     map.setPaintProperty("places", "circle-radius", ["interpolate", ["linear"], ["zoom"], 13, 3, 17, 8]);
-    map.setLayoutProperty("pop", "visibility", st.theme === "population" ? "visible" : "none");
     if (typeof ClimateUI !== "undefined") ClimateUI.showShadowsForDiagram(st.theme === "shade");
     ctx.hideMarkers(true);
   }
@@ -183,9 +185,40 @@ const Diagram = (() => {
     if (st.theme === "walk") return PLACE_GROUPS.filter((k) => st.cats[k]).slice(0, 3).map((k) => [fmt(a.amenities[k] || 0), ctx.Madar.GROUPS[k].label.toLowerCase()]);
     if (st.theme === "heights") return [[fmt(a.tallest ? a.tallest.height : 0), "m tallest"], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
     if (st.theme === "figure") return [[fmt(a.count), "buildings"], [`${fmt(a.coverage * 100)}%`, "covered"], [fmt(a.far, 2), "FAR"]];
-    if (st.theme === "population") return [[fmt(a.people), "residents"], [fmt(a.density), "per hectare"], [fmt(a.count), "buildings"]];
+    if (st.theme === "population") return [[fmt(a.people), "residents"], [fmt(a.density), "people per hectare"], [`${fmt(a.floorArea / Math.max(1, a.people))} m²`, "floor area per person"]];
     if (st.theme === "shade" && typeof ClimateUI !== "undefined") { const c = ClimateUI.current(); return [[`${fmt(c.share * 100)}%`, "streets in shade"], [`${fmt(c.sun.altitude)}°`, "sun height"], [fmt(a.count), "buildings"]]; }
     return [[fmt(a.people), "residents"], [fmt(a.far, 2), "FAR"], [fmt(a.count), "buildings"]];
+  }
+  /** The key numbers as shown: each of the 3 slots is the default unless typed over (value and label separately). */
+  function shownNumbers(a) {
+    const def = keyNumbers(a);
+    return [0, 1, 2].map((i) => {
+      const d = def[i] || ["", ""], o = st.nums[i] || {};
+      return [o.v != null && o.v !== "" ? o.v : d[0], o.l != null && o.l !== "" ? o.l : d[1]];
+    }).filter(([v, l]) => v || l);
+  }
+  function renderNums() {
+    const def = keyNumbers(ctx.area()), box = $("d-nums");
+    if (box.children.length !== 3) {
+      box.replaceChildren(...[0, 1, 2].map((i) => {
+        const row = document.createElement("div");
+        row.className = "row";
+        for (const [k, name] of [["v", "Number"], ["l", "Label"]]) {
+          const inp = document.createElement("input");
+          Object.assign(inp, { className: "d-input", type: "text" });
+          inp.dataset.i = i; inp.dataset.k = k;
+          inp.setAttribute("aria-label", `${name} ${i + 1}`);
+          inp.addEventListener("input", () => { st.nums[i] = { ...st.nums[i], [k]: inp.value }; drawFrame(); });
+          row.append(inp);
+        }
+        return row;
+      }));
+    }
+    for (const inp of box.querySelectorAll("input")) {
+      const d = def[inp.dataset.i] || ["", ""];
+      inp.placeholder = inp.dataset.k === "v" ? d[0] || "Number" : d[1] || "Label";
+      inp.value = (st.nums[inp.dataset.i] || {})[inp.dataset.k] || "";
+    }
   }
   function legendItems(a) {
     const items = [];
@@ -193,7 +226,7 @@ const Diagram = (() => {
     if (st.theme === "walk") for (const [k, label, colour] of categories()) if (ctx.Madar.GROUPS[k] && st.cats[k]) items.push([colour, label]);
     if (st.theme === "heights") items.push(["grad:heights", "Low → high"]);
     if (st.theme === "figure") items.push([STYLES[st.style].ink, "Buildings in the circle"]);
-    if (st.theme === "population") items.push(["grad:pop", "Fewer → more people"]);
+    if (st.theme === "population") items.push([HOMES, "Homes (residential and mixed use)"]);
     if (st.theme === "shade" && typeof ClimateUI !== "undefined") items.push(["#9AA1AB", ClimateUI.current().label]);
     if (st.cats.green && st.theme !== "walk") items.push([STYLES[st.style].green, "Green space"]);
     return items;
@@ -213,8 +246,11 @@ const Diagram = (() => {
 
     if (st.show.title || st.show.numbers) {
       const title = st.title || defaultTitle(), sub = st.subtitle || defaultSubtitle();
-      const nums = st.show.numbers ? keyNumbers(a) : [];
-      const w = Math.max(st.show.title ? Math.max(textW(title, 9.4 * u), textW(sub, 4.2 * u)) : 0, nums.length * 40 * u) + 14 * u;
+      const nums = st.show.numbers ? shownNumbers(a) : [];
+      // Each number gets the room its text needs (typed numbers can be longer than the defaults).
+      const cols = nums.map(([v, label]) => Math.max(32 * u, textW(String(v), 13 * u) * 0.8 + 8 * u, textW(String(label), 3.6 * u) + 8 * u));
+      const numsW = cols.reduce((s2, x) => s2 + x, 0);
+      const w = Math.max(st.show.title ? Math.max(textW(title, 9.4 * u), textW(sub, 4.2 * u)) : 0, numsW) + 14 * u;
       const h = (st.show.title ? 22 * u : 0) + (nums.length ? 24 * u : 0) + 6 * u;
       out.push(`<g id="Title"><rect x="${m}" y="${m}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" rx="${4 * u}" fill="${S.card}"/>`);
       let y = m + 6 * u;
@@ -222,8 +258,9 @@ const Diagram = (() => {
         out.push(t(m + 7 * u, y + 7 * u, 9.4 * u, 600, S.text, title), t(m + 7 * u, y + 16 * u, 4.2 * u, 400, S.muted, sub));
         y += 22 * u;
       }
+      let x = m + 7 * u;
       nums.forEach(([v, label], i) => {
-        const x = m + 7 * u + i * 40 * u;
+        if (i) x += cols[i - 1];
         out.push(t(x, y + 11 * u, 13 * u, 200, S.text, v), t(x, y + 19 * u, 3.6 * u, 400, S.muted, label));
       });
       out.push("</g>");
@@ -383,16 +420,14 @@ const Diagram = (() => {
     } else if (st.theme === "heights") {
       const bands = [[0, 7, "#ECECEA", "1–2 floors"], [7, 18, "#D3D5D8", "3–5 floors"], [18, 35, "#A5AAB1", "6–10 floors"], [35, 70, "#6C727A", "11–20 floors"], [70, 1e9, "#3E444B", "21+ floors"]];
       for (const [lo, hi, colour, label] of bands) group(`Buildings – ${label}`, `fill="${colour}" ${edge}`, inside.filter((b) => b.height >= lo && b.height < hi).map((b) => `<path d="${d(b.ll)}"/>`));
+    } else if (st.theme === "population") {
+      const home = (b) => b.use === "res" || b.use === "mix";
+      group("Buildings – Homes", `fill="${HOMES}" ${edge}`, inside.filter(home).map((b) => `<path d="${d(b.ll)}"/>`));
+      group("Buildings – Other", `fill="${S.clayIn}" ${edge}`, inside.filter((b) => !home(b)).map((b) => `<path d="${d(b.ll)}"/>`));
     } else if (st.theme === "figure") {
       group("Buildings in the circle", `fill="${S.ink}"`, inside.map((b) => `<path d="${d(b.ll)}"/>`));
     } else {
       group("Buildings in the circle", `fill="${S.clayIn}" ${edge}`, inside.map((b) => `<path d="${d(b.ll)}"/>`));
-    }
-    if (st.theme === "population") {
-      const cell = mm(100);
-      const ramp = (v) => (v > 150 ? "#9F2A12" : v > 80 ? "#D9542B" : v > 40 ? "#F2994A" : v > 15 ? "#FFE3A3" : "#FFF3D6");
-      const cells = D.pop.filter((p) => inBox([p.m])).map((p) => { const [x, y] = P(D.toLL(p.m)); if (!onPage(x, y, -cell / 2)) return ' d=""'; return `<rect x="${(x - cell / 2).toFixed(2)}" y="${(y - cell / 2).toFixed(2)}" width="${cell.toFixed(2)}" height="${cell.toFixed(2)}" fill="${ramp(p.v)}"/>`; });
-      group("Population (100 m cells)", `opacity="0.7"`, cells);
     }
     if (st.theme === "walk") {
       for (const g of PLACE_GROUPS) {
@@ -489,7 +524,7 @@ const Diagram = (() => {
     green: (s) => s(["#FFFFFF", "#8FD39A", "#FFFFFF"]),
     walk: () => '<circle cx="30" cy="20" r="15" fill="none" stroke="#4A5058" stroke-dasharray="3 2"/><circle cx="22" cy="15" r="3" fill="#9C93EE"/><circle cx="38" cy="25" r="3" fill="#E86F5C"/><circle cx="33" cy="12" r="3" fill="#4C9A72"/><circle cx="30" cy="20" r="2" fill="#4A5058"/>',
     shade: () => '<rect width="60" height="40" fill="#fff"/><rect x="10" y="10" width="12" height="12" rx="1.5" fill="#E4E4E1"/><path d="M22 10l10 6v12l-10-6z" fill="#9AA1AB"/><rect x="34" y="16" width="10" height="10" rx="1.5" fill="#E4E4E1"/><path d="M44 16l8 5v9l-8-4z" fill="#9AA1AB"/><path d="M8 34h44" stroke="#F2994A" stroke-width="2" stroke-dasharray="3 2"/>',
-    population: () => '<defs><radialGradient id="pg"><stop offset="0" stop-color="#D9542B"/><stop offset=".6" stop-color="#FFE3A3"/><stop offset="1" stop-color="#fff"/></radialGradient></defs><rect width="60" height="40" fill="url(#pg)"/>',
+    population: () => `<rect width="60" height="40" fill="#fff"/>${squares(["#E8893F", "#E4E4E1", "#E8893F", "#E8893F", "#E4E4E1", "#E8893F"])}<text x="30" y="27" text-anchor="middle" font-size="15" font-weight="700" fill="#16181B" font-family="Inter, Arial, sans-serif">3,456</text>`,
   };
   const squares = (c) => Array.from({ length: 12 }, (_, i) => `<rect x="${4 + (i % 4) * 14}" y="${4 + Math.floor(i / 4) * 12}" width="10" height="8" rx="1.5" fill="${c[i % c.length]}"/>`).join("");
 
@@ -522,7 +557,7 @@ const Diagram = (() => {
   }
 
   function render() {
-    chips($("d-theme"), THEMES, st.theme, (k) => { st.theme = k; update(); }, "theme");
+    chips($("d-theme"), THEMES, st.theme, (k) => { if (k !== st.theme) st.nums = [{}, {}, {}]; st.theme = k; update(); }, "theme");
     chips($("d-view"), VIEWS, st.view, (k) => { st.view = k; update(); fit(); });
     chips($("d-angle"), { 40: { label: "Low angle" }, 55: { label: "Medium" }, 68: { label: "High angle" } }, String(st.angle), (k) => { st.angle = Number(k); if (st.view === "plan") st.view = "ne"; update(); fit(); });
     $("d-angle").hidden = st.view === "plan";
@@ -534,6 +569,7 @@ const Diagram = (() => {
       ["scale", "Scale bar", null, plan ? null : "Plan view only"], ["labels", "Map labels"], ["basemap", "Basemap"], ["sources", "Sources"]], st.show, (k) => { st.show[k] = !st.show[k]; update(); });
     $("d-title").placeholder = defaultTitle();
     $("d-subtitle").placeholder = defaultSubtitle();
+    renderNums();
     for (const id of ["d-svg", "d-pdf"]) {
       $(id).disabled = !plan;
       $(id).title = plan ? "" : "Vectors are made from the Plan view: switch the camera to Plan";
@@ -570,6 +606,7 @@ const Diagram = (() => {
     st.title = title || "";
     $("d-title").value = st.title;
     $("d-subtitle").value = "";
+    st.nums = [{}, {}, {}];
     document.body.classList.add("diagram");
     $("diagram-ui").hidden = false;
     update();
@@ -588,6 +625,7 @@ const Diagram = (() => {
     ctx = c;
     $("d-title").addEventListener("input", (e) => { st.title = e.target.value; drawFrame(); });
     $("d-subtitle").addEventListener("input", (e) => { st.subtitle = e.target.value; drawFrame(); });
+    $("d-nums-reset").addEventListener("click", () => { st.nums = [{}, {}, {}]; renderNums(); drawFrame(); });
     $("d-fit").addEventListener("click", () => fit());
     $("d-back").addEventListener("click", hide);
     $("d-png").addEventListener("click", exportPng);

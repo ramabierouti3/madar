@@ -51,9 +51,11 @@ const ClimateUI = (() => {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 13, 1.2, 17, 3.5],
       "circle-color": ["interpolate", ["linear"], ["get", "s"], 0, SUNNY, 0.35, "#F7C873", 0.6, "#9DD0C1", 1, SHADE],
     } }, "bld");
-    map.addLayer({ id: "cl-route-short", type: "line", source: "cl-routes", filter: ["==", ["get", "k"], "short"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#6B7077", "line-width": 3, "line-dasharray": [1.2, 1.4] } });
-    map.addLayer({ id: "cl-route-cool", type: "line", source: "cl-routes", filter: ["==", ["get", "k"], "cool"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": SHADE, "line-width": 5 } });
-    map.addLayer({ id: "cl-dest", type: "circle", source: "cl-routes", filter: ["==", ["get", "k"], "dest"], paint: { "circle-radius": 8, "circle-color": "#fff", "circle-stroke-width": 3, "circle-stroke-color": SHADE } });
+    // Routes sit under the basemap's names, so street labels stay on top.
+    const names = map.getStyle().layers.find((l) => l.type === "symbol" && l.source === "openmaptiles")?.id;
+    map.addLayer({ id: "cl-route-short", type: "line", source: "cl-routes", filter: ["==", ["get", "k"], "short"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#6B7077", "line-width": 3, "line-dasharray": [1.2, 1.4] } }, names);
+    map.addLayer({ id: "cl-route-cool", type: "line", source: "cl-routes", filter: ["==", ["get", "k"], "cool"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": SHADE, "line-width": 5 } }, names);
+    map.addLayer({ id: "cl-dest", type: "circle", source: "cl-routes", filter: ["==", ["get", "k"], "dest"], paint: { "circle-radius": 8, "circle-color": "#fff", "circle-stroke-width": 3, "circle-stroke-color": SHADE } }, names);
   }
   function draw() {
     const { map, D } = ctx;
