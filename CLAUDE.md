@@ -22,7 +22,7 @@
 - Units (units.js): "m · °C" button in the top bar (desktop) opens Metric (m, km, m², ha) / Imperial (ft, mi, ft², acres) and °C / °F; every number on screen, Ask answers, measurements, Copy table and the Diagram scale bar follow it; kept in the browser. Exports (DXF, 3dm, CSV) stay in metres. Ask understands "0.5 mi" and "1000 ft".
 - Saving: every export (DXF, 3dm, CSV, PNG, SVG, PDF) goes through save.js → a "Save as" window to pick folder and name in Chrome/Edge on a computer; Safari, Firefox and phones download as before (their own setting decides whether to ask).
 - Phone layout (mobile.js, ≤ 700 px): full-screen map, slim top bar (logo, search, 2D/3D), bottom sheet with tabs Area / Layers / Ask (drag or tap the handle: low, half, tall); the same panels are moved into the sheet, so nothing is duplicated. Measure and the DXF/3dm/CSV exports are desktop only. Diagram works on phones: frame-corners button in the top bar, page frame at the top, settings in a bottom sheet, Back / PNG / SVG / PDF bar at the bottom.
-- Live at https://ramabierouti3.github.io/madar/ (repository made public, GitHub Pages from main; updates appear about a minute after each push). index.html loads every local file with ?v=<date-time>: bump it on every change, or phones keep an old copy for up to 10 minutes.
+- Live at https://madar-18i.pages.dev/ (Cloudflare Pages, auto-deploys from main about a minute after each push; the GitHub Pages copy stops once the repo is private). index.html loads every local file with ?v=<date-time>: bump it on every change, or phones keep an old copy for up to 10 minutes.
 - Moved out of the plot-feasibility repository into this one on 2026-12-01.
 
 # Session log
